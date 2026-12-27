@@ -49,6 +49,13 @@ test('contest: the skill checks a project without changing it, and refuses what 
       fs.writeFileSync(file, JSON.stringify({ sandbox })); const b = JSON.parse(go('["Bash(git status)"]').stdout);
       assert.deepEqual([b.change['sandbox.autoAllowBashIfSandboxed'], b.change['sandbox.allowUnsandboxedCommands'], b.notChecked], [false, false, sandbox.excludedCommands ? ['sandbox.excludedCommands'] : []]);
     }
+    // What the skill saves reads back with the same verdict.
+    fs.rmSync(file); const slip = JSON.parse(go('["Bash(npm run build)","Bash(git log:*)","Edit(content/**)"]').stdout);
+    fs.writeFileSync(file, JSON.stringify(slip.settings)); assert.equal(JSON.parse(go('[]').stdout).after, slip.after);
     fs.writeFileSync(file, '{oops'); assert.equal(go('["Bash(ls)"]').status, 1);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+test('contest: the marketplace offers the skill as a plugin of its own', async () => {
+  const fs = await import('node:fs'), at = p => new URL('../' + p, import.meta.url), m = JSON.parse(fs.readFileSync(at('.claude-plugin/marketplace.json'), 'utf8')), p = m.plugins.find(x => x.name === 'permission-slip');
+  assert.ok(fs.existsSync(at(`${p.source}/${p.skills[0]}/SKILL.md`))); assert.ok(fs.readFileSync(at('contest/template.html'), 'utf8').includes(`/plugin install ${p.name}@${m.name}<`));
 });

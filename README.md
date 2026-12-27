@@ -62,19 +62,23 @@ What you type is sent to Claude, through the site's server and Vercel, to write 
 
 ### As a skill in Claude Code
 
-The skill drafts, checks and sets up the slip inside Claude Code. It needs Node. On a Mac or Linux, run:
+The skill drafts, checks and saves the slip inside Claude Code. It needs Node. In Claude Code, type these two lines, one at a time:
 
-```bash
-mkdir -p ~/.claude/skills && cd ~/.claude/skills && curl -fsSLO https://sumshell-ask-first.vercel.app/permission-slip.zip && unzip -qo permission-slip.zip && rm permission-slip.zip
+```
+/plugin marketplace add hiratinspace/permission-slip
 ```
 
-Or download [permission-slip.zip](https://sumshell-ask-first.vercel.app/permission-slip.zip) and unzip it into the `.claude/skills` folder in your home folder.
+```
+/plugin install permission-slip@sumshell
+```
 
-Then start a new Claude Code session in your project and type: "Write a permission slip for this project." The skill reads your project's settings to check them, and asks you before it saves. Its instructions are in [SKILL.md](contest/skill/permission-slip/SKILL.md).
+Then start a new session in your project and say: "Write a permission slip for this project." If you do not know what to ask for, it suggests jobs that fit the project. The skill reads your project's settings to check them, and asks you before it saves. Its instructions are in [SKILL.md](contest/skill/permission-slip/SKILL.md).
+
+Without the plugin: download [permission-slip.zip](https://sumshell-ask-first.vercel.app/permission-slip.zip) and unzip it into the `.claude/skills` folder in your home folder.
 
 ### As a plugin that warns you
 
-The Sumshell plugin is separate from the skill. It [warns you](#claude-code-plugin) when saved permissions add up to more than they seem.
+This is a second, separate plugin for people who write permission rules often. It [warns you](#claude-code-plugin) when saved permissions add up to more than they seem.
 
 ```bash
 claude plugin marketplace add hiratinspace/permission-slip

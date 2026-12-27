@@ -2,5 +2,6 @@
   "name": "sumshell",
   "owner": { "name": "Sumshell" },
   "description": "Find out what your agent's permission rules add up to.",
-  "plugins": [{ "name": "sumshell", "source": "./", "description": "Tells you what your permission rules add up to, before you click \"don't ask again\"." }]
+  "plugins": [{ "name": "sumshell", "source": "./", "description": "Tells you what your permission rules add up to, before you click \"don't ask again\"." },
+    { "name": "permission-slip", "source": "./contest/skill", "strict": false, "skills": ["./permission-slip"], "description": "Writes a permission slip for a project: what Claude may do on its own, and what it must ask you first." }]
 }
