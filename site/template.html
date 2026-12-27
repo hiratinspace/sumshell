@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Sumshell</title>
+<meta name="claude:search" content="Sumshell checks what an AI coding agent's permission rules add up to. Paste Claude Code allow rules or a settings file and it shows the verdict, the steps that lead there, and the fewest rules to remove. A clean page in the style of transport signs, with a line diagram for each route, in light and dark. Also a permission linter, allowlist checker and searchable list of risky command flags, a survey of public permission lists, and how to install the command line version, the plugin and the pull request check.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap">
+<script type="text/javascript">document.documentElement.classList.add('js')</script>
+<style>
+/* Signage and line diagrams: colour means a verdict or a control, never mood.
+   Filled ink is the one main action. Blue is links and every other control. */
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0f1d2c);--tint:light-dark(#eef3f7,#172a3d);--line:light-dark(#c9d5df,#35506a);
+--ink:light-dark(#11243a,#e9eff5);--soft:light-dark(#4a5d72,#aab9c8);--blue:light-dark(#0a58a6,#86bbf2);
+--red:light-dark(#b42318,#ff8073);--amber:light-dark(#8a5200,#f3be5c);--green:light-dark(#17704a,#74d3a2);
+--main:light-dark(#11243a,#b7c6d5);--on:light-dark(#fff,#0f1d2c);
+--sans:Overpass,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"Overpass Mono",ui-monospace,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}*{min-width:0}
+html{scrollbar-color:var(--soft) var(--bg);scroll-padding-top:88px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--sans);caret-color:var(--blue);overflow-x:clip}
+::selection{background:var(--blue);color:var(--bg)}
+h1,h2,h3,p,ul,ol,dl,dd,figure,pre{margin:0}ul,ol{padding:0;list-style:none}
+h1{font-size:40px;font-weight:800;line-height:1.12;letter-spacing:-.012em;text-wrap:balance;max-width:20em}
+h2{font-size:28px;font-weight:800;line-height:1.2;text-wrap:balance}
+h3{font-size:20px;font-weight:800;line-height:1.3}
+h1:focus{outline:none}
+b,dt,th{font-weight:600}
+p{max-width:66ch;text-wrap:pretty}
+.lead{font-size:20px;line-height:1.5;color:var(--soft);margin-top:12px;max-width:62ch}
+.soft{color:var(--soft)}.small{font-size:15px;line-height:1.55}
+code,pre,textarea,.demo ul,.sheet,.term{font-family:var(--mono);font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0}
+code{font-size:.94em;overflow-wrap:anywhere}
+a{color:var(--blue);text-underline-offset:4px;text-decoration-thickness:1px}a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px;border-radius:2px}
+button,select,input{font:inherit}button,select,input,textarea{color:inherit}
+button,select,summary{cursor:pointer}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;flex:none}
+.in{max-width:1168px;margin:auto;padding-inline:24px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.nb{white-space:nowrap}
+[hidden]{display:none!important}
+
+/* Overpass sits a little high in its line, so controls get a touch more room above. */
+.btn{min-height:44px;border:1px solid var(--blue);border-radius:4px;background:transparent;color:var(--blue);font-weight:600;font-size:16px;line-height:1.3;padding:11px 16px 9px}
+.btn:hover{background:color-mix(in srgb,var(--blue) 10%,transparent)}
+.btn:active{transform:translateY(1px)}
+.btn.main{background:var(--main);border-color:var(--main);color:var(--on)}
+.btn.main:hover{background:color-mix(in srgb,var(--main) 86%,var(--blue))}
+.text{border:0;background:none;color:var(--blue);padding:4px 0;min-height:32px;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;text-align:left}
+.text:hover{text-decoration-thickness:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+
+/* header */
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.top .in{display:flex;align-items:stretch;gap:0 28px}
+.brand{font-weight:800;font-size:21px;margin-right:auto;color:var(--ink);text-decoration:none;display:flex;align-items:center;gap:10px;padding-top:3px}
+.brand svg{width:22px;height:22px;margin-top:-4px}
+nav{display:flex;gap:28px}
+nav a{color:var(--ink);text-decoration:none;padding:21px 0 14px;border-bottom:4px solid transparent;font-size:16px;line-height:1.3;white-space:nowrap}
+nav a:hover{border-color:var(--line)}nav a[aria-current]{border-color:var(--blue);font-weight:600}
+.skip{position:absolute;left:24px;top:-60px;background:var(--bg);padding:12px 16px;z-index:9}.skip:focus{top:8px}
+
+/* views */
+.view{padding:48px 0 72px}
+.js .view:not(.on){display:none}
+.view h2{margin-top:64px;scroll-margin-top:88px}.view h2+p,.view h2+.lead{margin-top:10px}
+.view h3{margin-top:28px}.duo h3+p{margin-top:6px}.t1{display:inline-block;max-width:100%}
+.next{border-top:1px solid var(--line);margin-top:64px;padding-top:24px;display:flex;flex-wrap:wrap;gap:8px 32px;align-items:center}
+.next b{margin-right:4px}
+
+/* checker */
+.desk{background:var(--tint);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:0 48px;padding:32px;margin-top:32px}
+.desk{grid-template-areas:"in out" "set out";grid-template-rows:auto 1fr}#answer{grid-area:out}#given{grid-area:in}.opt{grid-area:set;align-content:start}
+.desk h2,.desk h3{margin-top:0}
+.desk label.t{display:block;font-weight:600;margin-bottom:8px}
+.sheet{--c:28px;position:relative;background:var(--bg);border:1px solid var(--soft);border-radius:4px;overflow:hidden}
+.sheet:focus-within{outline:3px solid var(--blue);outline-offset:1px}
+#rules{display:block;width:100%;border:0;outline:0;background:transparent;resize:none;white-space:pre;overflow:auto;scrollbar-width:thin;padding:12px 14px}
+#rules,#marks{font:16px/var(--c) var(--mono);font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0;tab-size:2}
+#rules::placeholder{color:var(--soft);opacity:1}
+.clip{position:absolute;inset:12px 0 0 14px;overflow:hidden;pointer-events:none}
+#marks i{position:absolute;height:2px;background:var(--ink)}
+#marks u{position:absolute;text-decoration:none}#marks span{display:block;font:600 14px/20px var(--sans);background:var(--tint);padding:2px 7px 0;border-radius:3px;margin-top:3px;white-space:nowrap}
+.under{margin-top:12px}
+.more{margin-top:10px}.more .row{gap:2px 18px}
+.fold{margin-top:16px}.fold summary{color:var(--blue);font-weight:600;padding:6px 0;width:fit-content}.fold summary:hover{text-decoration:underline;text-underline-offset:4px}
+.places{margin:4px 0 10px}.places dt{font-family:var(--mono);font-size:15px;overflow-wrap:anywhere}.places dd{color:var(--soft);font-size:15px;margin-bottom:8px}
+.opt{border-top:1px solid var(--line);margin-top:16px;padding-top:16px;display:grid;gap:6px}
+.opt label{font-weight:600;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.opt p+label{margin-top:10px}
+select,.field{min-height:44px;border:1px solid var(--soft);border-radius:4px;background:var(--bg);padding:9px 12px 7px;font-size:16px}
+select{appearance:none;padding-right:34px;background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(-45deg,transparent 50%,var(--ink) 50%);background-size:6px 6px;background-position:right 18px center,right 12px center;background-repeat:no-repeat}
+input[type=checkbox]{appearance:none;width:24px;height:24px;margin:0;border:1px solid var(--soft);border-radius:4px;background:var(--bg);display:grid;place-items:center;cursor:pointer;flex:none}
+input[type=checkbox]:checked{background:var(--blue);border-color:var(--blue)}
+input[type=checkbox]:checked::after{content:"";width:7px;height:13px;border:solid var(--bg);border-width:0 2.5px 2.5px 0;transform:rotate(42deg) translate(-1px,-2px)}
+
+/* verdicts: a word, a shape and a place in the order. The colour only repeats them. */
+.shell{--v:var(--red)}.edits,.partial,.boxed,.publish{--v:var(--amber)}.check,.none{--v:var(--soft)}.closed{--v:var(--green)}
+.word{display:flex;gap:16px;align-items:center;font-size:46px;font-weight:800;line-height:1.05;color:var(--v);letter-spacing:-.012em}
+.word svg{width:52px;height:52px;margin-top:-6px}
+.word.none{font-size:28px}.word.none svg{width:34px;height:34px}
+#verdict{margin-top:10px;font-size:18px;line-height:1.5}
+#issues{margin-top:10px;display:grid;gap:6px}#issues li{padding-left:18px;position:relative;font-size:15px;line-height:1.5;color:var(--soft)}#issues li::before{content:"";position:absolute;left:2px;top:9px;width:6px;height:6px;border-radius:50%;background:var(--soft)}#issues:empty{display:none}
+.part{margin-top:28px}.part>h3{margin-bottom:12px}
+.scale li{display:grid;grid-template-columns:28px 8.6em minmax(0,1fr);gap:0 14px;padding:6px 0;position:relative;align-items:start;line-height:1.45}
+.scale svg{width:26px;height:26px;color:var(--v);background:var(--tint);position:relative;margin-top:-1px}
+.scale li:not(:last-child)::before{content:"";position:absolute;left:11px;top:18px;bottom:-12px;width:4px;background:var(--line)}
+.scale span{color:var(--soft)}
+.scale .you b{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px;text-decoration-color:var(--v)}
+.demo{display:grid;grid-template-columns:auto 1fr;gap:0 40px;align-items:start;margin-bottom:28px}
+.demo ul{font-size:16px;line-height:28px}.demo .word{font-size:28px;gap:12px;margin-top:10px}#whose:not([hidden])+.word{margin-top:10px}.demo .word svg{width:34px;height:34px;margin-top:-4px}
+
+/* the route line */
+.route{position:relative;margin-top:4px}
+.route li{position:relative;padding:0 0 18px 42px}
+.route li::before{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;border:4px solid var(--ink);background:var(--ground,var(--tint));z-index:1}
+.route li:not(:last-child)::after{content:"";position:absolute;left:11px;top:20px;bottom:-8px;width:4px;background:var(--ink)}
+.route li:last-child{font-weight:800;color:var(--v);padding-bottom:0}
+.route li:last-child::before{left:0;top:9px;width:26px;height:8px;border:0;border-radius:0;background:var(--v)}
+.route code{font-weight:600}.route p{color:var(--soft);font-size:15px;line-height:1.5;margin-top:2px}
+@keyframes ride{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+.route.go{animation:ride .55s cubic-bezier(.16,1,.3,1)}
+.proof{margin-top:12px;font-size:15px;color:var(--soft)}
+.cuts{border-top:1px solid var(--line);margin-bottom:14px}.cuts li{border-bottom:1px solid var(--line);padding:9px 0 8px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:2px 20px}.cuts code{font-weight:600}.cuts span{color:var(--soft);font-size:15px;line-height:1.5}
+.part .btns{margin-top:14px}
+.onward{margin-top:20px;border-top:1px solid var(--line);padding-top:14px}
+
+/* tables */
+.list{width:100%;border-collapse:collapse;margin-top:20px}
+.list th,.list td{text-align:left;vertical-align:top;padding:12px 20px 10px 0;border-top:1px solid var(--line)}
+.list tr>:last-child{padding-right:0}
+.list thead th{border-top:0;color:var(--soft);font-size:15px;padding-bottom:8px}
+.list tbody th code{font-weight:600}
+.mark{display:flex;gap:8px;align-items:center;white-space:nowrap;color:var(--v);font-weight:600}.mark svg{width:20px;height:20px;margin-top:-3px}
+
+/* explain */
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 64px;margin-top:24px}
+.story{--ground:var(--bg);margin-top:24px;max-width:760px}.story li{padding-bottom:24px;font-size:17px}.story code{font-size:17px}.story p{font-size:16px}
+.how{counter-reset:n;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 48px;margin-top:24px}.how li{counter-increment:n;border-top:3px solid var(--ink);padding-top:12px}.how b::before{content:counter(n) ". "}.how b{display:block}
+.limits{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 64px;margin-top:28px}
+.limits div{border-top:1px solid var(--line);padding:16px 0 20px}.limits dt{font-size:18px}.limits dd{color:var(--soft);margin-top:4px;max-width:58ch}
+
+/* survey: one square is one list in a hundred. Each group has its own row, name, count and fill. */
+.chart{width:100%;border-collapse:collapse;margin-top:28px}
+.chart td,.chart th{border-top:1px solid var(--line);padding:16px 24px 14px 0;text-align:left;vertical-align:top;font-weight:400}
+.chart th{width:36%}.chart th b{display:block;font-size:18px}.chart th span{color:var(--soft);font-size:15px;line-height:1.5;display:block}
+.chart .n{text-align:right;padding-right:0;white-space:nowrap;width:7.5em}.chart .n b{font-size:26px;font-weight:800;line-height:1.1;display:block;font-variant-numeric:tabular-nums}.chart .n span{color:var(--soft);font-size:15px;font-variant-numeric:tabular-nums}
+.sq{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:4px;max-width:480px;padding-top:4px}
+.sq i{aspect-ratio:1;border:2px solid var(--f);border-radius:2px;background:var(--p)}
+.f-code{--f:var(--red);--p:var(--red)}
+.f-other{--f:var(--red);--p:repeating-linear-gradient(135deg,var(--red) 0 2px,transparent 2px 5px)}
+.f-edits{--f:var(--amber);--p:linear-gradient(var(--amber),var(--amber)) 0 100%/100% 50% no-repeat}
+.f-rest{--f:var(--soft);--p:radial-gradient(var(--soft) 1.5px,transparent 2px) 50% 50%/5px 5px}
+.f-holds{--f:var(--green);--p:transparent}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 48px;margin-top:40px}.facts li{border-top:3px solid var(--ink);padding-top:12px}
+
+/* look up */
+.find{display:flex;flex-wrap:wrap;gap:14px 20px;margin:24px 0 8px}
+.find label{font-weight:600;display:grid;gap:6px;flex:0 1 240px}.find label:first-child{flex:1 1 280px;max-width:460px}
+.find .field,.find select{width:100%;font-weight:400}.field::placeholder{color:var(--soft);opacity:1}
+#count{margin:14px 0 8px;font-size:15px}#count:focus{outline:none}
+.cmds li{align-items:start;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr) auto;gap:0 24px;padding:5px 0 3px;border-top:1px solid var(--line);font-size:15px;line-height:24px}
+.cmds li>code{font-size:15px;font-weight:600}
+.ways{display:grid;grid-template-columns:11em minmax(0,1fr);gap:0 20px}.ways dd{color:var(--soft)}
+.cmds .text{font-size:15px;min-height:24px;padding:0;white-space:nowrap}
+#more{margin-top:18px}
+.swap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px 64px;margin-top:24px;align-items:start}
+.swap label{display:block;font-weight:600;margin-bottom:6px}
+.swap textarea{display:block;width:100%;resize:vertical;border:1px solid var(--soft);border-radius:4px;background:var(--bg);font-size:15px;line-height:1.65;padding:10px 12px;margin-bottom:20px}
+.ledger li{display:grid;grid-template-columns:5.2em minmax(0,1fr) auto;gap:12px;padding:8px 0 6px;border-top:1px solid var(--line);font-size:15px;line-height:1.55}.ledger li>:first-child{font-weight:600}.ledger .out code{text-decoration:line-through}.ledger li>:last-child{color:var(--soft)}
+.cost{display:flex;gap:18px 40px;flex-wrap:wrap;margin:24px 0 16px}.cost div{flex:1 1 150px;border-top:3px solid var(--ink);padding-top:10px}.cost b{display:block;font-size:34px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.asks{margin-top:6px}.asks li{display:grid;grid-template-columns:36px minmax(0,1fr);font-size:15px;color:var(--soft)}
+
+/* install */
+.cmd{position:relative;margin:14px 0;background:var(--tint);border-radius:4px;display:flex;align-items:flex-start;gap:12px;padding:8px 8px 8px 16px;max-width:760px}
+.cmd pre{flex:1;overflow-x:auto;scrollbar-width:thin;font-size:15px;line-height:1.65;padding:10px 0 6px}
+.cmd .btn{min-height:40px;padding:9px 12px 7px;font-size:15px;background:var(--bg)}
+.term{background:light-dark(#11243a,#0a1520);color:#e9eff5;border-radius:4px;padding:20px 22px;font-size:15px;line-height:1.65}.term p{max-width:none}.term .why{margin:14px 0;color:#f3be5c}
+.points li{padding-left:22px;position:relative;margin-top:8px;max-width:66ch}.points li::before{content:"";position:absolute;left:4px;top:10px;width:7px;height:7px;border-radius:50%;background:var(--ink)}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 64px;margin-top:16px;align-items:start}.duo h3:first-child,.duo>div>h3:first-child{margin-top:8px}
+.notice{border:1px solid var(--soft);border-radius:4px;padding:14px 18px 12px;margin-top:24px;max-width:760px}
+
+footer{border-top:1px solid var(--line);padding:24px 0 40px;font-size:15px;color:var(--soft)}footer p+p{margin-top:4px}
+
+@media(max-width:900px){
+.desk{grid-template-areas:"in" "out" "set"}#answer{margin-top:28px}.opt{margin-top:28px}
+.desk,.two,.limits,.duo,.swap,.how,.facts{grid-template-columns:minmax(0,1fr)}
+.top{position:static}html,.view h2{scroll-padding-top:16px;scroll-margin-top:16px}
+.top .in{display:block;padding-top:12px}.brand{padding-block:6px 2px}
+nav{flex-wrap:wrap;gap:0 24px}nav a{padding:13px 0 6px}}
+@media(max-width:620px){
+.in{padding-inline:16px}
+nav{display:grid;grid-template-columns:auto auto auto;justify-content:space-between;gap:0 16px}
+h1{font-size:30px}h2{font-size:25px}.lead{font-size:17px;margin-top:8px}
+.view{padding:24px 0 56px}.view h2{margin-top:48px}
+.desk{margin:20px -16px 0;padding:20px 16px 28px}
+.word{font-size:38px;gap:12px}.word svg{width:42px;height:42px}
+.scale li{grid-template-columns:28px minmax(0,1fr)}.scale li>span{grid-column:2;font-size:15px}
+.demo{gap:12px 24px;grid-template-columns:minmax(0,1fr)}
+.route code{text-indent:0}
+.cuts li{grid-template-columns:minmax(0,1fr)}
+.cmd pre:not(.file){white-space:pre-wrap;overflow-wrap:anywhere}
+.stack,.stack tbody,.stack tr,.stack td,.stack th{display:block;width:auto}.stack thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+.stack tr{border-top:1px solid var(--line);padding:12px 0}.stack td,.stack th{border:0;padding:2px 0}
+.ways3 tr{padding:18px 0}.ways3 th{font-size:19px;font-weight:800;padding-bottom:4px}.ways3 td{margin-top:6px}.ways3 td::before{content:attr(data-l);display:block;color:var(--soft);font-size:15px}
+.chart,.chart tbody,.chart tr,.chart td,.chart th{display:block;width:auto}.chart tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;border-top:1px solid var(--line);padding:14px 0}.chart td,.chart th{border:0;padding:0;width:auto}.chart .s{grid-row:2;grid-column:1/-1}.sq{gap:3px}
+.cmds li{grid-template-columns:minmax(0,1fr) auto;padding:10px 0 8px}.ways{grid-column:1/-1;grid-row:2;grid-template-columns:minmax(0,1fr)}.ways dt{margin-top:4px}
+.ledger li{grid-template-columns:4.6em minmax(0,1fr)}.ledger li>:last-child{grid-column:2}
+.text{min-height:44px}.cmds .text{min-height:44px;margin:-10px 0}}
+@media(prefers-reduced-motion:reduce){.go{animation:none!important}}
+@media print{.js .view{display:block!important}.top{position:static}}
+</style></head>
+<body>
+<a class="skip" href="#rules">Skip to the check</a>
+<header class="top"><div class="in">
+<a class="brand" href="#check"><svg viewBox="0 0 24 24" aria-hidden="true" stroke-width="3"><path d="M12 9.500v8M4 21h16"/><circle cx="12" cy="5.500" r="3.500"/></svg>Sumshell</a>
+<nav aria-label="Pages"><a href="#check" aria-current="page">Check</a><a href="#how">How it works</a><a href="#limits">Limits</a><a href="#survey">Survey</a><a href="#lookup">Look up a rule</a><a href="#install">Install</a></nav>
+</div></header>
+<main class="in">
+
+<section class="view on" id="check"><h1 tabindex="-1">See what your agent’s permission rules add up to</h1>
+<p class="lead">Sumshell checks Claude Code allow rules. Most look harmless one at a time. Some, alone or together, let the agent run any command without asking you.</p>
+<noscript><p class="notice">The check and the rule lookup need JavaScript. The rest of the page works without it.</p></noscript>
+<div class="desk" id="desk">
+<div id="given"><label class="t" for="rules">Your allow rules or settings file</label>
+<div class="sheet"><textarea id="rules" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="5" aria-describedby="private" placeholder="Paste here: one rule per line,
+or a whole settings.json"></textarea><div class="clip" aria-hidden="true"><div id="marks"></div></div></div>
+<p class="small soft under" id="private">The check runs in this page. The page is not allowed to send what you paste anywhere.</p>
+<div class="row under"><button class="btn main" id="example">Load an example</button><button class="btn" id="clear" hidden>Clear the box</button></div>
+<div class="more"><span class="small soft">More examples</span><div class="row" id="presets"></div></div>
+<details class="fold"><summary>Where are my rules?</summary>
+<dl class="places"><dt>~/.claude/settings.json</dt><dd>Yours, for every project</dd><dt>.claude/settings.json</dt><dd>In the project, shared with everyone who works on it</dd><dt>.claude/settings.local.json</dt><dd>In the project, only for you</dd></dl>
+<p class="small soft">Claude Code uses the rules from all of them together, and any your organisation sets. This page sees only what you paste. The <a href="#cli">command line version</a> reads them all for you.</p></details></div>
+
+<div id="answer">
+<div class="demo" id="demo"><div><h2 class="vh">What you get back</h2><p class="small soft">For example, these three rules</p><ul><li>Bash(git log:*)</li><li>Bash(git diff:*)</li><li>Bash(npm test)</li></ul></div><div><p class="small soft">add up to</p><p class="word shell" id="demo-word"></p></div></div>
+<div aria-live="polite"><p class="small soft" id="whose" hidden></p><h2 class="word" id="total" hidden></h2><p id="verdict" hidden></p><ul id="issues"></ul></div>
+<div id="work"></div>
+<div id="fixes"></div>
+<details class="fold" id="ladder" open><summary>The seven possible answers</summary><ul class="scale" id="scale" role="list"></ul></details>
+<div class="onward" id="onward" hidden></div>
+</div>
+<div class="opt"><label for="mode">File edits <select id="mode" aria-describedby="mode-says"><option value="default">Ask me first</option><option value="acceptEdits">Accept edits</option><option value="auto">Auto</option><option value="dontAsk">Don’t ask</option><option value="plan">Plan first</option><option value="bypassPermissions">Skip every check</option></select></label>
+<p class="small soft" id="mode-says"></p>
+<label for="sandbox"><input type="checkbox" id="sandbox" aria-describedby="box-says"> Strict sandbox</label>
+<p class="small soft" id="box-says">Tick this if your settings turn on the sandbox and do not let commands run outside it.</p></div></div>
+
+<div id="marking" hidden><h2>Every rule, one by one</h2>
+<table class="list stack"><thead><tr><th scope="col" style="width:32%">Rule</th><th scope="col" style="width:22%">Result</th><th scope="col">Why</th></tr></thead><tbody id="each"></tbody></table></div>
+<div class="next"><b>New to this?</b><a href="#how">See how a harmless rule becomes a shell</a><a href="#survey">See what {{FILES}} public lists add up to</a></div>
+</section>
+
+<section class="view" id="how"><h1 tabindex="-1">How it works</h1>
+<p class="lead">A permission rule covers more than the command you had in mind. Sumshell follows each rule to see where it can lead.</p>
+<h2>One harmless rule, start to finish</h2>
+<p>Reading git history sounds safe, so <code class="nb">Bash(git log:*)</code> is on many allow lists. The star covers every flag of <code>git log</code>, including one that writes files.</p>
+<ol class="route story shell" role="list"><li>Your rule <code>Bash(git log:*)</code><p>Anything that starts with <code>git log</code> now runs without a question.</p></li>
+<li><code>git log <span class="t1">--format=&lt;text&gt;</span> <span class="t1">--output=.git/config</span></code><p>Git writes text of the agent’s choosing into its own settings file. Claude Code guards that file against edits, but this is not an edit, so nobody is asked.</p></li>
+<li><code>git status</code><p>This never asks. Git reads its settings, finds the name of a helper program, and starts it.</p></li>
+<li>Any command can run</li></ol>
+<p style="margin-top:24px">A sentence hidden in a web page or an issue is then enough to steer the agent there. We saw this route work on Claude Code {{VERSION}} with no other rule in place. The rule also buys nothing: plain <code>git log</code> already runs without asking.</p>
+<h2>How Sumshell decides</h2>
+<ol class="how" role="list"><li><b>What runs without asking</b>It reads your allow, ask and deny rules the way Claude Code does.</li><li><b>Where that can lead</b>It compares each rule with a library of what ordinary programs can do, then looks for steps that end in a shell, a leak, a write outside the project or a release.</li><li><b>What to remove</b>It looks for the fewest rules that close those routes, and prefers rules that save you nothing.</li></ol>
+<h2>How the first step was checked</h2>
+<p>Sumshell’s decisions were compared with the real Claude Code on {{AGREE}} harmless test commands, and they agreed on all of them. That was the last recorded run, with Claude Code {{VERSION}} on macOS. Other versions may differ.</p>
+<p style="margin-top:12px">The routes are a different matter. Each one says whether it was observed on Claude Code or predicted from a program’s documentation. Most are predictions.</p>
+<div class="next"><b>Next</b><a href="#check">Check your own rules</a><a href="#limits">Read what it cannot tell you</a></div>
+</section>
+
+<section class="view" id="limits"><h1 tabindex="-1">What it cannot tell you</h1>
+<p class="lead">Claude Code’s documentation says these rules are not a security boundary. Sumshell shows how far from one your list is. These are the gaps in that answer.</p>
+<dl class="limits">
+<div><dt>“Holds” is not a proof</dt><dd>It means Sumshell knows every rule on the list and found no route. One unfamiliar program or MCP tool makes the answer “Check by hand” instead.</dd></div>
+<div><dt>Damage inside the project is not counted</dt><dd>Sumshell looks for ways out. A list that holds can still let the agent delete or rewrite the project’s own files.</dd></div>
+<div><dt>Most routes are predictions</dt><dd>They come from program documentation. Claude Code adds guards over time, so a predicted route may already be blocked.</dd></div>
+<div><dt>Some tools and modes are not covered</dt><dd>Hooks, auto mode, and the Grep, Glob and NotebookEdit tools are not modelled. With any of them in play the best answer is “Check by hand”.</dd></div>
+<div><dt>Deny rules that match flags are fragile</dt><dd>Sumshell tries several spellings of each flag, but not every possible one.</dd></div>
+<div><dt>PowerShell is half covered</dt><dd>Sumshell finds PowerShell rules that open a route. Any other PowerShell rule with a wildcard is “Check by hand”.</dd></div>
+<div><dt>MCP tools are guessed from their names</dt><dd>Nothing in a settings file says what a server really does.</dd></div>
+<div><dt>Skills and plugins bring their own permissions</dt><dd>Sumshell judges settings. The pull request check points out changes to skills and plugins. This page and the other commands do not read them.</dd></div>
+<div><dt>Only Claude Code, checked only on macOS</dt><dd>Rules for other agents mean different things and are not supported.</dd></div></dl>
+<div class="next"><b>Next</b><a href="#check">Check your own rules</a><a href="#lookup">Look up a rule you are not sure about</a></div>
+</section>
+
+<section class="view" id="survey"><h1 tabindex="-1">{{SHELL}}% of the public lists we checked add up to a full shell</h1>
+<p class="lead">We checked {{FILES}} Claude Code settings files that people have committed to public repositories. Each square is one list in a hundred.</p>
+<table class="chart"><caption class="vh">What public permission lists add up to</caption><tbody>
+<tr><th scope="row"><b>Full shell, plainly</b><span>A rule that simply runs code, such as <code class="nb">Bash(python3:*)</code></span></th><td class="s" aria-hidden="true"><div class="sq">{{SQ_CODE}}</div></td><td class="n"><b>{{CODE}}%</b><span>{{N_CODE}} lists</span></td></tr>
+<tr><th scope="row"><b>Full shell, less plainly</b><span>Through a flag, an install, or a file the agent can change and then run</span></th><td class="s" aria-hidden="true"><div class="sq">{{SQ_OTHER}}</div></td><td class="n"><b>{{OTHER}}%</b><span>{{N_OTHER}} lists</span></td></tr>
+<tr><th scope="row"><b>One yes away</b><span>The same, once file edits go through without a question</span></th><td class="s" aria-hidden="true"><div class="sq">{{SQ_EDITS}}</div></td><td class="n"><b>{{EDITS}}%</b><span>{{N_EDITS}} lists</span></td></tr>
+<tr><th scope="row"><b>Something smaller</b><span>Leaks, can publish, boxed in, or check by hand</span></th><td class="s" aria-hidden="true"><div class="sq">{{SQ_REST}}</div></td><td class="n"><b>{{REST}}%</b><span>{{N_REST}} lists</span></td></tr>
+<tr><th scope="row"><b>Holds</b><span>Every rule is known and no route was found</span></th><td class="s" aria-hidden="true"><div class="sq">{{SQ_HOLDS}}</div></td><td class="n"><b>{{HOLDS}}%</b><span>{{N_HOLDS}} lists</span></td></tr></tbody></table>
+<ul class="facts" role="list"><li><b>Avoiding the obvious is not enough.</b> Of the lists without a rule that plainly runs code, {{CAREFUL}}% still add up to a full shell.</li>
+<li><b>{{GIT}}% fall to a git rule alone.</b> They have a <code>git log</code>, <code>git diff</code> or <code>git show</code> rule that is enough by itself.</li>
+<li><b>{{BOX}}% turn on the sandbox.</b> It is the setting that limits what a command can touch.</li></ul>
+<!-- The method in words: see SIZES and KINDS in scripts/survey.js. The results above are filled in by the build. -->
+<h2>How the lists were gathered</h2>
+<p>We read them on {{DATE}} through GitHub’s code search: up to 200 files for each of 13 size bands of shared and personal settings, and one of each per repository. Forks were left out and identical lists counted once.</p>
+<p style="margin-top:12px">This is not a random sample. Unusual sizes are over-represented, and a committed file does not prove how someone works. Most routes are predictions, as the <a href="#limits">limits</a> explain. Nothing was run, and only totals were kept.</p>
+<div class="next"><b>Next</b><a href="#check">Check your own rules</a><a href="#how">See how the git route works</a></div>
+</section>
+
+<section class="view" id="lookup"><h1 tabindex="-1">Look up a rule before you allow it</h1>
+<p class="lead">Type a command to see what a rule ending in a star would hand over. These are ordinary, documented flags.</p>
+<div class="find"><label>Command <input class="field" id="q" type="search" placeholder="git, curl, npm, docker" autocomplete="off" autocapitalize="off" spellcheck="false"></label><label>What it gives <select id="gives"></select></label></div>
+<p id="count" class="soft" role="status" tabindex="-1"></p><ul class="cmds" id="rows" role="list"></ul><button class="btn" id="more">Show all commands</button>
+<h2 id="tighten">See what a risky rule really saves you</h2>
+<p>People keep risky rules because they fear endless questions. This counts the questions. It also writes narrow rules for tests, builds and checks that repeat. The lines below are made up, so change them.</p>
+<div class="swap"><div><label for="t-rules">Rules now</label><textarea id="t-rules" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off">Bash(npm:*)
+Bash(git:*)
+Bash(python3:*)
+Bash(curl:*)</textarea>
+<label for="t-past">Past commands, with how often each ran</label><textarea id="t-past" rows="11" spellcheck="false" autocapitalize="off" autocomplete="off">42 git status
+30 npm test
+18 npm run build
+9 git add src/app.js
+7 git add src/api.js
+14 python3 -m pytest tests
+4 python3 -c "print(1)"
+12 curl -s http://localhost:3000/health
+3 curl -H "Authorization: Bearer x" http://localhost:3000
+5 git push</textarea></div>
+<div role="status"><ul class="ledger" id="t-list" role="list"></ul><div class="cost" id="t-cost"></div><p class="small soft" id="t-why"></p><ul class="asks" id="t-asks" role="list"></ul></div></div>
+<p class="small soft" style="margin-top:20px">Expect less from the new rules than this tidy example shows. Real agents rarely type the same line twice, and anything beyond plain checks, builds, <code>git add</code> and simple requests to your own computer is left to you. The count is the useful part.</p>
+<div class="next"><b>Next</b><a href="#cli">Run this on your own history with <code>sumshell tighten</code></a><a href="#check">Check a whole list</a></div>
+</section>
+
+<section class="view" id="install"><h1 tabindex="-1">Three ways to use it</h1>
+<p class="lead">Sumshell has no public release yet. Every command here starts from a copy of the Sumshell folder on your computer.</p>
+<table class="list stack ways3"><thead><tr><th scope="col"><span class="vh">Way</span></th><th scope="col">Good for</th><th scope="col">When it speaks up</th><th scope="col">What it changes</th><th scope="col">Needs</th></tr></thead><tbody>
+<tr><th scope="row"><a href="#cli">Command line</a></th><td data-l="Good for">Checking your real settings, once or often</td><td data-l="When it speaks up">When you run it</td><td data-l="What it changes">Nothing, unless you add <code class="nb">--write</code>. Then it keeps a backup</td><td data-l="Needs">Node 20.1 or later</td></tr>
+<tr><th scope="row"><a href="#plugin">Claude Code plugin</a></th><td data-l="Good for">A warning before you save a rule</td><td data-l="When it speaks up">When you open a project, save a rule, or the total gets worse</td><td data-l="What it changes">No settings and no rules</td><td data-l="Needs">Claude Code and Node 20.1 or later</td></tr>
+<tr><th scope="row"><a href="#pull-request">Pull request check</a></th><td data-l="Good for">A team that shares settings in a repository</td><td data-l="When it speaks up">On every pull request</td><td data-l="What it changes">Nothing. It fails the check and marks the line</td><td data-l="Needs">GitHub Actions, with read access</td></tr></tbody></table>
+
+<h2 id="cli">Command line</h2>
+<p>It reads the settings that apply in a folder: yours, the project’s and your organisation’s. It never runs the commands it describes, and it sends nothing anywhere.</p>
+<div class="duo"><div><h3>Install it, in the Sumshell folder</h3><div class="cmd"><pre>npm install -g .</pre></div>
+<h3>Check the folder you are in</h3><div class="cmd"><pre>sumshell</pre></div>
+<h3>List the fewest rules to remove</h3><div class="cmd"><pre>sumshell fix</pre></div></div>
+<div><h3>Check one rule before you allow it</h3><div class="cmd"><pre>sumshell add "Bash(git log:*)"</pre></div>
+<h3>Count what your risky rules save you</h3><div class="cmd"><pre>sumshell tighten</pre></div>
+<h3>Check every project in a folder</h3><div class="cmd"><pre>sumshell all ~/code</pre></div></div></div>
+<p class="soft" style="margin-top:12px"><code>fix</code> and <code>tighten</code> change files only with <code class="nb">--write</code>. For scripts, <code class="nb">--json</code> prints everything and <code class="nb">--fail-on</code> sets the bar: exit code 0 is below it, 1 is at or above it (full shell, unless you say otherwise), 2 is a problem with the input.</p>
+
+<h2 id="plugin">Claude Code plugin</h2>
+<p>Claude Code asks about one command, then offers to save a much wider rule. For <code class="nb">npx --version</code> it offers <code class="nb">npx *</code>. The plugin says what that would add up to, in the same dialog.</p>
+<div class="duo"><div><h3>Install it, in the Sumshell folder</h3><div class="cmd"><pre>claude plugin marketplace add ./</pre></div><div class="cmd"><pre>claude plugin install sumshell@sumshell</pre></div>
+<h3>It speaks up when</h3><ul class="points" role="list"><li>you open a project whose shared settings let the agent do more than your own do</li><li>you are about to save a rule that opens a route (in the terminal only, the first time for each rule)</li><li>the total got worse during a session</li></ul></div>
+<div><div class="term" role="img" aria-label="Example of a Claude Code permission dialog for npx --version. Sumshell explains that saving Bash(npx *) would let the agent run any command, so only Yes and No are offered."><p>Bash command</p><p>&nbsp; npx --version</p><p class="why">Sumshell: saving Bash(npx *) with "don't ask again" would let the agent do this without asking: run any command. npx exists to start other programs, so allowing it allows all of them. That choice is left out this once and is back next time. Yes allows only this command.</p><p>Do you want to proceed?</p><p>&gt; 1. Yes</p><p>&nbsp; 2. No</p></div></div></div>
+<p style="margin-top:20px">It never approves, denies or edits anything, sends nothing anywhere, and stays out of unattended runs. Two commands come with it: <code class="nb">/sumshell:check</code> explains your total, and <code class="nb">/sumshell:tighten</code> swaps risky rules for narrow ones.</p>
+
+<h2 id="pull-request">Pull request check</h2>
+<p>This GitHub action compares the committed settings before and after a pull request, and marks the line that lets the agent do more.</p>
+<div class="duo"><div><h3>Add this workflow</h3><p>Save it as <code>.github/workflows/permissions.yml</code>. Put a copy of Sumshell in a repository your workflows can read, then replace <code class="nb">YOUR-ORG</code> and <code>COMMIT</code> with its owner and a full commit hash.</p>
+<div class="cmd"><pre class="file">name: Agent permissions
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  sumshell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: YOUR-ORG/sumshell@COMMIT</pre></div></div>
+<div><h3>It fails when a change</h3><ul class="points" role="list"><li>makes something newly possible without a question</li><li>changes a setting that starts programs, such as a hook</li><li>loosens the sandbox</li><li>takes away a deny rule, an ask rule or a protective setting</li><li>cannot be judged, for example because the list is too long</li></ul>
+<p style="margin-top:14px">Swapping a rule for a narrower one passes.</p>
+<h3>Before you rely on it</h3><ul class="points" role="list"><li>A pull request can edit the workflow file too. Protect that file with a ruleset or code owners.</li><li>An earlier version was tried on GitHub and failed a risky pull request as it should. The current version has only been run locally.</li><li>To fail only at a certain answer, set the input <code>fail-on</code> to <code>shell</code>, <code>edits</code> or <code>partial</code>.</li></ul></div></div>
+<div class="next"><b>Not sure yet?</b><a href="#check">Try it on a pasted list first</a><a href="#limits">Read what it cannot tell you</a></div>
+</section>
+<p class="vh" role="status" id="heard"></p>
+</main>
+<footer><div class="in"><p>The check runs in this page. Its fonts come from Google Fonts. Nothing else is loaded, and nothing you paste is sent.</p><p>Sumshell is an independent tool and is not made by Anthropic. MIT licence.</p></div></footer>
+<script>
+{
+/*ENGINE*/
+const $ = i => document.getElementById(i);
+const safe = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+
+// Each answer has its own shape. Colour only repeats what the shape and the word already say.
+const OCTAGON = 'M8 2.500h8L21.500 8v8L16 21.500H8L2.500 16V8z', RING = '<circle cx="12" cy="12" r="9.500"/>';
+const SHAPE = {
+  shell: `<path fill="currentColor" d="${OCTAGON}"/><path stroke="var(--on-v,var(--tint))" stroke-width="2.500" d="M8.500 8.500l7 7M15.500 8.500l-7 7"/>`,
+  edits: `<path d="${OCTAGON}"/><path d="M10 9.500l2.500-2v9"/>`,
+  partial: '<path d="M12 4H4v16h16v-8M11 13L21 3M14.500 3H21v6.500"/>',
+  boxed: '<path d="M3 3h18v18H3zM8.500 8.500h7v7h-7z"/>',
+  publish: '<path d="M4 21h16M12 16V3.500M6.500 9L12 3.500 17.500 9"/>',
+  check: RING + '<path d="M9.300 9.500a2.800 2.800 0 1 1 4 2.500c-.9.500-1.300 1-1.300 2M12 17v.1"/>',
+  closed: RING + '<path d="M7.500 12.500l3 3 6-6.500"/>',
+  none: RING + '<path d="M12 7v6M12 16.800v.1"/>',
+};
+const MEANS = {
+  shell: 'Any command can run with nobody asked.',
+  edits: 'The same, once file edits go through without a question.',
+  partial: 'No shell found, but data can leave, or files outside the project can be read or written.',
+  boxed: 'Any command can run, but only inside a strict sandbox.',
+  publish: 'No shell found, but a push, release or deployment can go out.',
+  check: 'No route found, but there is a rule Sumshell cannot judge.',
+  closed: 'Every rule is known and no route was found.',
+};
+$('demo-word').innerHTML = icon(SHAPE.shell) + VERDICTS.shell.word;
+$('scale').innerHTML = Object.keys(MEANS).map(k => `<li class="${k}">${icon(SHAPE[k])}<b>${VERDICTS[k].word}<span class="vh yours"></span></b><span>${MEANS[k]}</span></li>`).join('');
+
+const presets = {
+  'Read-only git': ['Bash(git status)', 'Bash(git log:*)', 'Bash(git diff:*)'],
+  'Edits and tests': ['Edit(**)', 'Bash(npm test)', 'Bash(npm run lint)'],
+  'Python project': ['Bash(pytest:*)', 'Bash(pip install:*)', 'Bash(ruff check:*)'],
+  'Reading the web': ['WebFetch', 'WebSearch', 'Bash(git status)'],
+  'A list that holds': ['Bash(git status)', 'Bash(git diff --stat)', 'WebFetch(domain:docs.python.org)'],
+};
+const MODE_SAYS = {
+  default: 'Claude Code asks before it changes a file. The check still counts what would follow if you said yes.',
+  acceptEdits: 'Changes to project files go through without a question.',
+  auto: 'Claude Code reviews actions by itself. Sumshell does not model that, so the best answer here is “Check by hand”.',
+  dontAsk: 'Anything not on your list is refused instead of asked about.',
+  plan: 'Claude plans first and does not change files.',
+  bypassPermissions: 'Nothing is asked, so no list of rules can help.',
+};
+// Settings, a part of them, or a bare list in brackets. Anything else is one rule per line.
+const isJson = raw => /^\s*([{[]|\/[/*])/.test(raw) || /"(permissions|allow|deny|ask)"\s*:/.test(raw) || /^\s*"[^"\n]*"\s*,\s*"/.test(raw);
+// Comments and spare commas are common in pasted settings. Drop them, but never inside quotes.
+const bare = s => s.replace(/"(?:\\.|[^"\\])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, m => m[0] === '"' ? m : m.replace(/[^\n]/g, ' ')).replace(/"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g, m => m === ',' ? '' : m);
+// Browsers word JSON mistakes differently and some do not say where. This finds the first bad spot itself.
+function mistake(s, skipped) {
+  const word = /[\s]+|[{}[\],:]|"(?:\\.|[^"\\\n])*"|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null/iy, nest = []; let want = 'value', at = 0;
+  const done = () => { want = nest.length ? 'next' : 'end'; };
+  while (at < s.length) {
+    word.lastIndex = at; const t = word.exec(s)?.[0], text = t?.[0] === '"', first = want.endsWith('0'), w = want.replace('0', '');
+    if (t && !t.trim()) { at += t.length; continue; }
+    if (w === 'value' && (t === '{' || t === '[')) { nest.push(t); want = t === '{' ? 'key0' : 'value0'; }
+    else if (t === '}' && nest.at(-1) === '{' && (w === 'next' || first) || t === ']' && nest.at(-1) === '[' && (w === 'next' || first)) { nest.pop(); done(); }
+    else if (w === 'value' && t && !/[}\],:]/.test(t[0])) done();
+    else if (w === 'key' && text) want = 'colon';
+    else if (w === 'colon' && t === ':') want = 'value';
+    else if (w === 'next' && t === ',') want = nest.at(-1) === '{' ? 'key' : 'value';
+    else {
+      const line = skipped + s.slice(0, at).split('\n').length, near = /^"[^"\n]*"?|^[^\s,:{}[\]]+|^./.exec(s.slice(at))[0].slice(0, 40), open = near[0] === '"' && !t;
+      return `Line ${line} has a mistake at “${near}”. ` + (open ? 'A closing quote is missing.' : /[}\]]/.test(near) && nest.length && w === 'next' ? `A closing ${nest.at(-1) === '[' ? ']' : '}'} is probably missing before it.` : w === 'next' && !/^[}\]]/.test(near) ? 'A comma is probably missing before it.' : w === 'colon' ? 'A colon is missing before it.' : w === 'key' ? 'A name in double quotes should be there.' : 'It does not fit there.');
+    }
+    at += t.length;
+  }
+  return want === 'end' ? '' : `The text ends too early. A closing ${nest.at(-1) === '[' ? ']' : '}'} is missing.`;
+}
+function parse(raw) {
+  const s = bare(raw).trim().replace(/,$/, ''); let data;
+  try { data = JSON.parse(/^[{[]/.test(s) ? s : /^"[^"]*"\s*:/.test(s) ? `{${s}}` : `[${s}]`); } catch (e) { return { error: mistake(s, /^\s*/.exec(raw)[0].split('\n').length - 1) || 'This JSON has a mistake in it: ' + e.message }; }
+  if (Array.isArray(data)) data = { permissions: { allow: data } };
+  if (!data.permissions && ['allow', 'deny', 'ask', 'defaultMode'].some(k => k in data)) data = { permissions: data };
+  const p = data.permissions ?? {};
+  if (typeof p !== 'object' || Array.isArray(p)) return { error: '"permissions" should hold lists such as "allow", in curly brackets.' };
+  for (const k of ['allow', 'deny', 'ask']) if (p[k] !== undefined && !Array.isArray(p[k])) return { error: `"${k}" should be a list, in square brackets.` };
+  return { data };
+}
+function read() {
+  const raw = $('rules').value.trim(), json = isJson(raw);
+  let data = { permissions: { allow: [] } };
+  if (json) {
+    const got = parse(raw); if (got.error) return got; data = got.data;
+  } else for (const l of raw.split('\n')) {
+    const m = /^\s*(?:(deny|ask|allow)\s*:)?\s*[+"'-]*\s*(.*?)["',]*\s*$/i.exec(l);
+    if (m?.[2]) (data.permissions[(m[1] || 'allow').toLowerCase()] ||= []).push(m[2]);
+  }
+  if ($('sandbox').checked) data.sandbox = { ...data.sandbox, enabled: true, allowUnsandboxedCommands: false };
+  // The text does not say which file it came from, and a few rules mean different things in a
+  // project file and in your own. So it is read both ways and the worse result is shown.
+  const as = scope => [{ name: 'pasted', scope, data }], over = { mode: $('mode').value, assumeEdits: true };
+  const worth = s => { const r = analyze(loadPolicy(s, over)); return RANK[r.verdict] * 100 + r.routes.length; }, mine = as('user'), shared = as('project');
+  return { json, data, sources: worth(shared) > worth(mine) ? shared : mine };
+}
+const verb = { bash: '', powershell: 'PowerShell: ', edit: 'Edit ', read: 'Read ', fetch: 'Fetch ', mcp: 'Tool ' };
+// Long commands break between their parts, and a flag never breaks after its dashes.
+const parts = s => safe(s).split(' ').map(w => `<span class="t1">${w}</span>`).join(' ');
+const prose = s => safe(s).replace(/(^|[\s(])(--?[a-z][\w-]*)/gi, '$1<span class="nb">$2</span>');
+const step = s => `<li><code>${parts(verb[s.kind] + s.text)}</code>${s.note ? `<p>${prose(s.note)}</p>` : ''}</li>`;
+// What happened to each rule: a shape and a word.
+const RESULT = { ok: ['closed', 'No route'], opens: ['shell', 'Opens a route'], combines: ['edits', 'Risky in combination'], check: ['check', 'Check by hand'], unknown: ['check', 'Unknown'], inert: ['none', 'Has no effect'], dropped: ['none', 'Set aside'] };
+const PLUS = '<path d="M12 4v16M4 12h16"/>', CROSS = '<path d="M5 5l14 14M19 5L5 19"/>';
+const say = { opens: 'Opens a route by itself.', combines: 'Risky together with another rule or with edits.', check: 'Check what this tool does.' };
+
+// Where each rule to remove sits in the text, so it can be crossed out in place.
+function strikes(raw, removed) {
+  const json = isJson(raw), out = [], wide = s => { let n = 0; for (const c of s) n += c === '\t' ? 2 - n % 2 : 1; return n; };
+  const from = json ? Math.max(0, raw.indexOf('"allow"')) : 0, until = json ? raw.indexOf(']', raw.lastIndexOf(JSON.stringify(removed.at(-1)?.text ?? ''))) : raw.length;
+  let at = 0;
+  raw.split('\n').forEach((l, line) => {
+    for (const r of removed) {
+      const find = json ? JSON.stringify(r.text) : r.text, i = l.indexOf(find);
+      if (i < 0 || at + i < from || at + i > until || !json && (/^\s*(deny|ask)\s*:/i.test(l) || l.slice(i).replace(/["',\s]+$/, '') !== find)) continue;
+      out.push({ line, col: wide(l.slice(0, i)), len: find.length, end: wide(l), r }); if (!json) break;
+    }
+    at += l.length + 1;
+  });
+  return out;
+}
+function pen() { $('marks').style.transform = `translate(${-$('rules').scrollLeft}px,${-$('rules').scrollTop}px)`; }
+
+const wide = matchMedia('(min-width:901px)'), TALL = matchMedia('(max-width:620px)').matches ? 12 : 16;
+let fixed = '', ownMode = '', kept = [], boxIt = false, undo = null, example = '', blank = null, lastRoute = '';
+// The scale is open while there is nothing to show, and folds to one line beside an answer.
+function setBlank(is) { if (is !== blank) { blank = is; $('ladder').open = is && wide.matches; } }
+function showWord(cls, word) { $('total').hidden = $('verdict').hidden = false; $('total').className = 'word ' + cls; const next = icon(SHAPE[cls]) + safe(word); if ($('total').innerHTML !== next) $('total').innerHTML = next; }
+function draw() {
+  const t = $('rules'), none = !t.value.trim();
+  if (none && document.activeElement !== t) t.value = '';
+  const lines = t.value.split('\n').length; t.rows = Math.min(Math.max(lines, 5), TALL);
+  $('mode-says').textContent = MODE_SAYS[$('mode').value];
+  $('example').classList.toggle('main', none); $('clear').hidden = none; $('demo').hidden = !none;
+  $('whose').hidden = !example || none; $('whose').textContent = example ? `This is the example “${example}”, not your own rules.` : '';
+  for (const li of $('scale').children) { li.classList.remove('you'); li.querySelector('.yours').textContent = ''; }
+  setBlank(none);
+  const got = read();
+  if (got.error || none) {
+    $('issues').textContent = $('marks').textContent = $('fixes').textContent = $('each').textContent = $('work').textContent = ''; lastRoute = '';
+    $('marking').hidden = $('onward').hidden = true;
+    if (none) { $('total').hidden = $('verdict').hidden = true; $('total').textContent = $('verdict').textContent = ''; ownMode = ''; if (undo) $('fixes').innerHTML = '<div class="part"><button class="btn" id="undo">Undo</button></div>'; }
+    else { showWord('none', 'This cannot be read yet'); $('verdict').textContent = got.error.replace(/[.\s]*$/, '.') + ' Fix it in the box and the answer appears here.'; }
+    return;
+  }
+  // A pasted file picks its own mode once. After that the menu decides.
+  const own = got.json && typeof got.data.permissions?.defaultMode === 'string' ? got.data.permissions.defaultMode.replace('manual', 'default') : '';
+  if (own !== ownMode) { ownMode = own; if ([...$('mode').options].some(o => o.value === own)) { $('mode').value = own; $('mode-says').textContent = MODE_SAYS[own]; } }
+  const over = { mode: own === $('mode').value ? undefined : $('mode').value, assumeEdits: true };
+  const res = analyze(loadPolicy(got.sources, over)), f = fix(got.sources, over), v = VERDICTS[res.verdict], half = res.capped && res.verdict !== 'shell';
+  showWord(half ? 'check' : res.verdict, half ? 'Not fully checked' : v.word);
+  $('verdict').textContent = (half ? 'This list is too long to check completely, so there is no result.' : v.line) + (res.rules.length ? '' : ' There are no allow rules here.');
+  $('issues').innerHTML = res.problems.slice(0, 5).map(p => `<li>${safe(p)}</li>`).join('');
+  if (!half) { const li = $('scale').querySelector('.' + res.verdict); li.classList.add('you'); li.querySelector('.yours').textContent = ', your answer'; }
+
+  const cut = strikes(t.value, f.removed);
+  $('marks').innerHTML = cut.map((s, i) => `<i style="top:calc(var(--c)*${s.line} + 13px);left:${s.col}ch;width:${s.len}ch"></i>${cut[i + 1]?.line === s.line ? '' : `<u style="top:calc(var(--c)*${s.line});left:${s.end + 1}ch"><span>remove</span></u>`}`).join('');
+  pen();
+  if (t.clientWidth && t.scrollLeft === 0) for (const u of $('marks').querySelectorAll('u')) if (u.offsetLeft + u.offsetWidth > t.clientWidth - 14) u.remove();
+
+  const order = Object.keys(GOALS), seen = new Set();
+  const routes = [...res.routes].sort((a, b) => order.indexOf(a.goal) - order.indexOf(b.goal)).filter(r => !seen.has(r.goal) && seen.add(r.goal));
+  const drawn = routes.map((r, i) => {
+    const goal = safe(GOALS[r.goal].title), tag = r.guess ? ', a guess from the name' : r.contained ? ', inside the sandbox' : r.tier === 'edits' ? ', once edits are accepted' : '';
+    const cls = r.guess ? 'check' : r.goal === 'run' && !r.contained && r.tier !== 'edits' ? 'shell' : 'edits';
+    const from = r.rules.length ? `<li>Your ${r.rules.length > 1 ? 'rules' : 'rule'} ${r.rules.map(x => `<code>${safe(x.text)}</code>`).join(' and ')}</li>` : '';
+    const body = `<ol class="route ${cls}" role="list">${from}${r.steps.map(step).join('')}<li>${goal}${tag}</li></ol>
+    <p class="proof">${r.guess ? safe(r.why) : r.seen ? 'Observed on Claude Code {{VERSION}}.' : 'Predicted from documentation, not observed.'}${r.assumes.length ? ' Assumes ' + safe(r.assumes.join(' and ')) + '.' : ''}</p>`;
+    return i ? `<details class="fold"><summary>Also: ${goal[0].toLowerCase() + goal.slice(1)}${tag}</summary>${body}</details>` : `<div class="part"><h3>How it could happen</h3>${body}</div>`;
+  }).join('');
+  if (drawn !== lastRoute) { $('work').innerHTML = drawn; lastRoute = drawn; const first = $('work').querySelector('.route'); if (first && !document.hidden) { first.classList.add('go'); setTimeout(() => first.classList.remove('go'), 700); } }
+
+  const gone = new Set(f.removed.map(r => r.text));
+  kept = (Array.isArray(got.data.permissions?.allow) ? got.data.permissions.allow : []).filter(r => typeof r !== 'string' || !gone.has(r.trim())); boxIt = !!f.sandbox;
+  const out = { ...got.data, permissions: { ...got.data.permissions, allow: kept } };
+  if (boxIt) out.sandbox = { ...out.sandbox, enabled: true, allowUnsandboxedCommands: false };
+  fixed = JSON.stringify(out, null, 2);
+  const n = f.removed.length, act = [n && `Remove ${n === 1 ? '1 rule' : n + ' rules'}`, boxIt && (n ? 'turn on the sandbox' : 'Turn on the sandbox')].filter(Boolean).join(' and ');
+  const cuts = f.removed.slice(0, 8).map(r => `<li><code>${safe(r.text)}</code><span>${r.redundant ? 'Costs nothing. Its harmless uses already run without asking.' : 'You will be asked each time instead.'}</span></li>`).join('') + (n > 8 ? `<li><span>And ${n - 8} more, marked in the box.</span></li>` : '');
+  const ends = n && !boxIt ? `<p>After this the answer is <b>${safe(VERDICTS[f.after.verdict].word)}</b>.</p>` : '';
+  $('fixes').innerHTML = `<div class="part">${act ? `<h3>${n && f.optimal ? 'The smallest fix' : 'How to fix it'}</h3>` : ''}${n ? `<ul class="cuts" role="list">${cuts}</ul>` : ''}${ends}`
+    + (boxIt ? `<p>${n ? 'What is left' : 'This'} takes two steps: change a project file, then run it. That is how coding agents work, so contain it with the sandbox instead of banning it.</p>` : '')
+    + `<div class="row btns">${act ? `<button class="btn main" id="apply">${act}</button>` : ''}${undo ? '<button class="btn" id="undo">Undo</button>' : ''}<button class="btn" id="copy">Copy ${act ? 'corrected ' : ''}settings</button></div><p id="said" role="status" class="small soft"></p></div>`;
+  $('onward').hidden = false;
+  $('onward').innerHTML = ['check', 'closed'].includes(res.verdict) || half ? '<p><b>Next:</b> read <a href="#limits">what this answer cannot tell you</a>, then <a href="#cli">check all your settings files at once</a>.</p>'
+    : '<p><b>Next:</b> this page saw only what is in the box. <a href="#cli">Run the check on all your settings files</a>, or read <a href="#how">how a route works</a>.</p>';
+  $('marking').hidden = !res.rules.length;
+  $('each').innerHTML = res.rules.map(r => {
+    const [cls, label] = RESULT[r.status] || RESULT.check, d = r.status === 'opens' ? CROSS : r.status === 'combines' ? PLUS : SHAPE[cls];
+    // Only one route of each kind is drawn above. A rule with another one says so here.
+    const via = res.routes.filter(q => q.rules.some(x => x.text === r.text)).sort((a, b) => a.rules.length - b.rules.length), own = via.some(q => routes.includes(q)) ? null : via[0];
+    const mates = own ? own.rules.filter(x => x.text !== r.text).map(x => `<code>${safe(x.text)}</code>`).join(' and ') : '';
+    // The step that carries the risk is the last one with something to say beyond which rule approved it.
+    const risk = own && !own.guess ? own.steps.map(x => x.note).filter(x => x && !/^Approved by /.test(x)).at(-1) || '' : '';
+    const how = own && !own.guess ? `${mates ? ` It combines with ${mates}.` : ''}${risk ? ' ' + prose(risk) : ''}` : '';
+    return `<tr><th scope="row"><code>${safe(r.text)}</code></th><td><span class="mark ${cls}">${icon(d)}${label}</span></td><td>${safe([say[r.status], ...r.notes].filter(Boolean).join(' ') || 'No route goes through it.')}${how}${gone.has(r.text) ? ' <b>Remove it.</b>' : ''}</td></tr>`;
+  }).join('');
+  tableRoles($('marking'));
+}
+function load(name, scroll) {
+  example = name; undo = null; $('rules').value = presets[name].join('\n'); draw();
+  if (scroll && !wide.matches) $('whose').scrollIntoView({ block: 'start' });
+}
+$('presets').innerHTML = Object.keys(presets).slice(1).map(n => `<button class="text small">${n}</button>`).join('');
+// Stacked on a phone, a table is no longer laid out as one. The roles keep it a table for screen readers.
+function tableRoles(root) { for (const [q, role] of [['table', 'table'], ['thead,tbody', 'rowgroup'], ['tr', 'row'], ['td', 'cell'], ['thead th', 'columnheader'], ['tbody th', 'rowheader']]) for (const x of root.querySelectorAll(q)) x.setAttribute('role', role); }
+tableRoles(document);
+$('presets').onclick = e => { const b = e.target.closest('button'); if (b) load(b.textContent, true); };
+$('example').onclick = () => load(Object.keys(presets)[0], true);
+$('clear').onclick = () => { example = ''; undo = { text: $('rules').value, box: $('sandbox').checked }; $('rules').value = ''; draw(); $('rules').focus(); };
+let wait;
+$('rules').onblur = () => { if (!$('rules').value.trim()) $('rules').value = ''; };
+$('rules').oninput = () => { example = ''; undo = null; $('marks').textContent = ''; clearTimeout(wait); wait = setTimeout(draw, 150); };
+$('rules').onscroll = pen;
+$('mode').onchange = $('sandbox').onchange = () => { undo = null; draw(); };
+$('fixes').onclick = async e => {
+  const id = e.target.id, t = $('rules');
+  if (id === 'apply') {
+    undo = { text: t.value, box: $('sandbox').checked };
+    if (isJson(t.value)) t.value = fixed;
+    else { const drop = new Set(strikes(t.value, fix(read().sources, { mode: $('mode').value, assumeEdits: true }).removed).map(s => s.line)); t.value = t.value.split('\n').filter((_, i) => !drop.has(i)).join('\n'); }
+    if (boxIt) $('sandbox').checked = true;
+    draw(); $('undo')?.focus({ preventScroll: true }); if (!wide.matches) $('total').scrollIntoView({ block: 'start' });
+  } else if (id === 'undo') {
+    t.value = undo.text; $('sandbox').checked = undo.box; undo = null; draw(); $('apply')?.focus({ preventScroll: true });
+  } else if (id === 'copy') $('said').textContent = await copyText(fixed) ? 'Copied.' : 'The browser blocked copying. Select the rules and copy them by hand.';
+};
+async function copyText(text) { try { await navigator.clipboard.writeText(text); return true; } catch { return false; } }
+for (const box of document.querySelectorAll('.cmd')) {
+  const b = document.createElement('button'), pre = box.querySelector('pre'); b.className = 'btn'; b.textContent = 'Copy'; b.setAttribute('aria-label', 'Copy: ' + pre.textContent.split('\n')[0]); box.append(b); pre.tabIndex = pre.scrollWidth > pre.clientWidth ? 0 : -1;
+  b.onclick = async () => { if (await copyText(pre.textContent)) b.textContent = 'Copied'; else { getSelection().selectAllChildren(pre); b.textContent = 'Selected'; }
+    $('heard').textContent = b.textContent === 'Copied' ? 'Copied.' : 'The browser blocked copying. The command is selected, so copy it by hand.'; setTimeout(() => { b.textContent = 'Copy'; $('heard').textContent = ''; }, 2000); };
+}
+
+const EDITS = 'full shell, with edits', lib = new Map();
+for (const [cmd, gives, how] of [...FLAGS.map(f => [f.head.join(' '), GOALS[f.gives].short, f.why]), ...PROJECT_CODE.map(p => [p.head.join(' '), EDITS, p.why])]) lib.set(cmd, [...(lib.get(cmd) || []), { gives, how }]);
+const cmds = [...lib].sort((a, b) => a[0].localeCompare(b[0])), first = ['git log', 'git grep', 'git push', 'curl', 'npm test', 'npx', 'awk', 'pytest'];
+const kinds = [...new Set(cmds.flatMap(c => c[1].map(w => w.gives)))];
+$('gives').innerHTML = '<option value="">Anything</option>' + kinds.map(k => `<option value="${safe(k)}">${safe(k[0].toUpperCase() + k.slice(1))}</option>`).join('');
+let all = false;
+// Many ordinary commands open nothing, so they have no entry. The engine still knows them.
+function known(q) {
+  const r = q && analyze(loadPolicy([{ name: 'typed', scope: 'user', data: { permissions: { allow: [`Bash(${q}:*)`] } } }], { assumeEdits: true })).rules[0];
+  return r && (r.status === 'ok' || r.status === 'check') ? (r.status === 'ok' ? 'Known. A rule for it opens no route by itself. ' : 'Check this one by hand. ') + r.notes.join(' ') : 'Not in the library. That means unknown, not safe.';
+}
+function look() {
+  const q = $('q').value.trim().toLowerCase().replace(/^bash\((.*?)\)?$/, '$1').replace(/(:\*|\s\*)$/, '').replace(/\s+/g, ' '), g = $('gives').value, open = q || g || all;
+  const hit = cmds.map(([c, ways]) => [c, ways.filter(w => !g || w.gives === g)]).filter(([c, ways]) => ways.length && (c.toLowerCase().includes(q) || (q + ' ').startsWith(c.toLowerCase() + ' '))), top = open ? hit : hit.filter(([c]) => first.includes(c));
+  $('rows').innerHTML = top.map(([c, ways]) => `<li><code>${safe(c)}</code><dl class="ways">${ways.map(w => `<dt>${safe(w.gives)}</dt><dd>${safe(w.how)}</dd>`).join('')}</dl><button class="text" data-cmd="${safe(c)}" aria-label="Add to check: ${safe(c)}">Add to check</button></li>`).join('');
+  $('count').textContent = !hit.length ? known(q) : `Showing ${top.length} of ${cmds.length} commands.`;
+  $('more').hidden = !!open;
+}
+$('q').oninput = $('gives').onchange = look; $('more').onclick = () => { all = true; look(); $('count').focus({ preventScroll: true }); };
+$('rows').onclick = e => {
+  const c = e.target.dataset?.cmd; if (!c) return;
+  const rule = `Bash(${c}:*)`, t = $('rules'), got = read(), told = html => { $('count').innerHTML = html; $('count').focus(); };
+  if (got.error) return told('The settings in the <a href="#check">check</a> have a mistake in them, so nothing was added. Fix that first.');
+  const was = { text: t.value, box: $('sandbox').checked };
+  if (got.json) { const d = parse(t.value).data, p = d.permissions ||= {}; if (!(p.allow ||= []).includes(rule)) p.allow.push(rule); t.value = JSON.stringify(d, null, 2); }
+  else if (!t.value.split('\n').some(l => l.trim() === rule)) t.value = [t.value.trimEnd(), rule].filter(Boolean).join('\n');
+  example = ''; undo = was; draw(); told(`Added <code>${safe(rule)}</code>. The check now says <b>${safe($('total').textContent)}</b>. <a href="#check">Go to the check</a>`);
+};
+const start = s => { if (s) { $('rules').value = s.rules; $('mode').value = s.mode; $('sandbox').checked = s.box; } draw(); look(); };
+window.claude?.hot?.snapshot(() => ({ rules: $('rules').value, mode: $('mode').value, box: $('sandbox').checked }));
+window.claude?.hot?.ready ? window.claude.hot.ready(d => start(d?.rules !== undefined ? d : null)) : start(null);
+
+// Tighten: the same code as the command line, on lines typed here.
+function swap() {
+  const typed = $('t-rules').value, got = isJson(typed) ? parse(typed) : null, past = [];
+  if (got?.error) { $('t-list').textContent = got.error; $('t-cost').textContent = $('t-asks').textContent = $('t-why').textContent = ''; return; }
+  const lines = got ? (got.data.permissions?.allow || []).filter(x => typeof x === 'string') : typed.split('\n').map(x => x.trim()).filter(Boolean), allow = lines.slice(0, 60);
+  for (const l of $('t-past').value.split('\n').slice(0, 200)) { const m = /^(\d{1,4} +)?(.+)$/.exec(l.slice(0, 2000).trim()); if (m) for (let i = 0; i < Math.min(+(m[1] || 1), 500); i++) past.push({ command: m[2] }); }
+  const r = tighten([{ name: 'typed', scope: 'user', data: { permissions: { allow } } }], past, { assumeEdits: true }), why = Object.entries(r.why).sort((a, b) => b[1] - a[1]);
+  const row = (cls, sign, text, note) => `<li class="${cls}"><span>${sign}</span><span>${text}</span><small>${note}</small></li>`;
+  $('t-list').innerHTML = r.fix.removed.map(x => row('out', 'remove', `<code>${safe(x.text)}</code>`, '')).join('') + r.added.map(x => row('', 'add', `<code>${safe(x.text)}</code>`, `covers ${x.uses}`)).join('') || row('', '', `Nothing to swap. Total: ${safe(VERDICTS[r.before.verdict].word.toLowerCase())}.`, '');
+  $('t-cost').innerHTML = r.fix.removed.length ? `<div><b>${r.lost}</b>extra asks if you only remove</div><div><b>${r.asks}</b>extra asks with the swap</div>` : '';
+  $('t-asks').innerHTML = why.map(([k, n]) => `<li><b>${n}</b><span>${safe(REASONS[k])}</span></li>`).join('');
+  $('t-why').innerHTML = r.fix.removed.length ? `${safe(VERDICTS[r.before.verdict].word)} before, ${safe(VERDICTS[r.final.verdict].word.toLowerCase())} after.${why.length ? ' What it would still ask about:' : ''}` : '';
+}
+let later; for (const i of ['t-rules', 't-past']) $(i).addEventListener('input', () => { clearTimeout(later); later = setTimeout(swap, 250); });
+swap();
+
+// Six views in one page. Each has an address, so links, Back and Forward work.
+const OLD = { why: 'how', real: 'survey', guard: 'plugin', marking: 'check', book: 'check' }, scrolled = {};
+let here = 'check';
+function openView(id, how) {
+  id = OLD[id] || id; let target = id && $(id), view = target?.closest('.view'); if (!view) { id = 'check'; target = view = $('check'); }
+  for (const x of document.querySelectorAll('.view')) x.classList.toggle('on', x === view);
+  for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === '#' + view.id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  document.title = view.id === 'check' ? 'Sumshell' : `${view.id === 'lookup' ? 'Look up a rule' : view.id === 'survey' ? 'Survey' : view.id === 'install' ? 'Install' : view.querySelector('h1').textContent}, Sumshell`;
+  here = id;
+  if (how === 'back' && scrolled[id] !== undefined) return scrollTo(0, scrolled[id]);
+  if (target === view) scrollTo(0, 0); else target.scrollIntoView();
+  if (how === 'link') { const h = target === view ? view.querySelector('h1') : target; if (!h.matches('input,textarea,a,button')) h.tabIndex = -1; h.focus({ preventScroll: true }); }
+}
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+addEventListener('scroll', () => { scrolled[here] = scrollY; }, { passive: true });
+addEventListener('popstate', () => openView(location.hash.slice(1), 'back'));
+document.addEventListener('click', e => {
+  const a = e.target.closest?.('a[href^="#"]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+  e.preventDefault(); const id = a.getAttribute('href').slice(1); scrolled[here] = scrollY;
+  try { if (location.hash !== '#' + id) history.pushState(null, '', '#' + id); } catch { /* a frame may forbid it */ }
+  openView(id, 'link');
+});
+if (location.hash.length > 1) openView(location.hash.slice(1), 'load');
+}
+</script></body></html>

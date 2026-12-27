@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "site/template.html"
+        ],
+        "createdAt": "2026-12-26T12:42:24.444Z",
+        "reason": "Claude decided: the Limits section follows another white section with 48-96px bottom padding, so its zero top padding is not a visible edge; checked in full-page screenshots"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-12-26T12:42:24.456Z",
+        "reason": "Claude decided: the Limits section follows another white section with 48-96px bottom padding, so its zero top padding is not a visible edge; checked in full-page screenshots"
+      }
+    ]
+  }
+}

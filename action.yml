@@ -1,0 +1,51 @@
+name: Sumshell
+description: Fails a pull request that lets AI coding agents do more without asking, and shows how.
+branding: { icon: plus-square, color: yellow }
+inputs:
+  folder:
+    description: Folder to check, with its subfolders
+    default: '.'
+  base:
+    description: Commit to compare with. Defaults to the state the pull request would be merged into.
+    default: ''
+  fail-on:
+    description: Leave empty to fail on any new route and on changes to settings that start programs. Or shell, edits or partial, to fail only when the result is that bad.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        FOLDER: ${{ inputs.folder }}
+        BASE: ${{ inputs.base }}
+        EVENT_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        # Values that would be read as options are refused, and so is anything but a known level.
+        case "$BASE" in -*) echo "::error::Sumshell: base must be a commit, branch or tag."; exit 2;; esac
+        case "$FAIL_ON" in ''|shell|edits|partial|check) ;; *) echo "::error::Sumshell: fail-on takes shell, edits, partial or check."; exit 2;; esac
+        # A folder in the pull request that is laid out like a repository must not be taken for one.
+        export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=explicit GIT_NO_LAZY_FETCH=1
+        # The checkout may sit in a subfolder of the workspace. Then there is nothing to compare with here.
+        TOP=$(git rev-parse --show-toplevel 2>/dev/null || true)
+        START=$(pwd -P)
+        cd -- "$START"
+        cd -- "$FOLDER"
+        HERE=$(git rev-parse --show-toplevel 2>/dev/null || true)
+        # The folder has to lie inside the workspace, with no link anywhere on the way, and not in a submodule.
+        if [ "$(pwd -P)" != "$(pwd -L)" ]; then HERE=""; fi
+        case "$(pwd -P)/" in "$START"/*) ;; *) HERE="";; esac
+        if [ -n "$(git rev-parse --show-superproject-working-tree 2>/dev/null || true)" ]; then HERE=""; fi
+        if [ -z "$HERE" ] || { [ -n "$TOP" ] && [ "$HERE" != "$TOP" ]; }; then echo "::error::Sumshell: the folder to check is not part of the checked out repository."; exit 2; fi
+        HEAD_SHA=$(git rev-parse HEAD)
+        if [ -z "$BASE" ]; then
+          BASE=$EVENT_BASE
+          # GitHub checks out a merge of the pull request into the newest base. Compare with
+          # that base, or the pull request is blamed for what others merged meanwhile.
+          PARENTS=$(git cat-file -p HEAD | awk '/^$/ { exit } $1 == "parent" { print $2 }')
+          if [ "$HEAD_SHA" = "$GITHUB_SHA" ] && [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$(echo "$PARENTS" | wc -l)" -eq 2 ]; then BASE=$(echo "$PARENTS" | head -n 1); fi
+        fi
+        if [ -z "$BASE" ]; then echo "::error::Sumshell needs a commit to compare with. Run it on pull_request, or set base."; exit 2; fi
+        git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch --quiet --depth=1 origin "$BASE"
+        if [ "$(git rev-parse "$BASE^{commit}")" = "$HEAD_SHA" ]; then echo "::error::The checked out commit is the one to compare with, so nothing would be checked. With pull_request_target, check out the pull request."; exit 2; fi
+        node "$GITHUB_ACTION_PATH/bin/sumshell.js" diff "$BASE" . --recursive --github ${FAIL_ON:+--fail-on "$FAIL_ON"}

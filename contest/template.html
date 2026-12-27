@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sumshell for everyone</title>
+<meta name="claude:search" content="A page that writes a permission slip for an AI helper. Someone describes a job in their own words and language. AI drafts what the helper may do alone, Sumshell checks the draft, and AI explains the result: what it may do on its own, and what it must ask about first.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light;--gold:#ffd23f;--paper:#fff;--ink:#1a2456;--soft:#4c5479;--line:#ccd0e2;--pink:#ffe0e9;--rose:#a3154a;--green:#0f6b4a;--red:#bd1e1e}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--gold);color:var(--ink);font:17px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul,ol,pre{margin:0}ul,ol{padding:0;list-style:none}
+.in{max-width:1160px;margin:auto;padding-inline:28px}
+header{padding:22px 0 0;font-weight:700;font-size:20px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:56px;align-items:start;padding-block:36px 72px}
+.ask{position:sticky;top:28px}
+h1{font-size:clamp(36px,4.5vw,56px);line-height:1.04;letter-spacing:-.02em;font-weight:700;text-wrap:balance}
+h2{font-size:30px;line-height:1.15;letter-spacing:-.01em;font-weight:700;text-wrap:balance}h3{font-size:19px;line-height:1.3;font-weight:700}
+.lead{font-size:19px;margin-top:16px;max-width:34em}
+p{max-width:66ch;text-wrap:pretty}.small{font-size:15px}
+label{font-weight:500;display:block;margin-top:28px}
+textarea{display:block;width:100%;min-height:118px;margin-top:8px;padding:14px 16px;font:inherit;color:inherit;background:var(--paper);border:2px solid var(--ink);border-radius:6px;resize:vertical}
+textarea::placeholder{color:var(--soft);opacity:1}
+.row{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:14px;align-items:center}
+button{font:500 17px/1.25 Rubik,system-ui,sans-serif;min-height:46px;padding:10px 18px;border:2px solid var(--ink);border-radius:6px;background:transparent;color:var(--ink);cursor:pointer}
+button:hover{background:rgb(26 36 86/.08)}
+.main{background:var(--ink);color:#fff}.main:hover{background:#2b3878}
+.link{border:0;padding:6px 0;min-height:44px;text-decoration:underline;text-underline-offset:4px;font-weight:400;font-size:16px}.link:hover{background:none;text-decoration-thickness:2px}
+.link[aria-pressed=true]{font-weight:700}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+#status{margin-top:12px;font-weight:500}#status:empty{display:none}
+.slip{background:var(--paper);border-radius:6px;box-shadow:0 2px 0 rgb(26 36 86/.16),0 18px 40px -18px rgb(90 62 0/.55)}
+.pad{padding:26px 30px}
+.slip h2:focus{outline:none}
+#origin{color:var(--soft);font-size:15px;margin-top:4px}
+#job{margin-top:16px;padding-bottom:12px;border-bottom:2px solid var(--ink);font-size:18px;overflow-wrap:anywhere;white-space:pre-line;max-height:9.2em;overflow:auto}
+.verdict{display:grid;grid-template-columns:1fr 1fr}
+.verdict>div{padding:16px 30px 18px;color:#fff;background:var(--c)}.verdict>.mid{--c:#ffc21a;color:var(--ink)}.verdict>div+div{padding-left:22px}
+.verdict span{font-size:15px}.verdict b{display:block;font-size:21px;line-height:1.2;font-weight:700;margin-top:3px;text-wrap:balance}
+.lane li{position:relative;padding:9px 0 9px 34px}.lane li svg{position:absolute;left:0;top:11px}
+.lane ul{margin-top:6px}
+.lane.first{background:var(--pink);color:#5d0d2b}.lane.first svg{color:var(--rose)}.lane svg{color:var(--green)}
+code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-variant-ligatures:none}
+.lane li code{display:none;font-size:14px;overflow-wrap:anywhere;margin-top:2px;opacity:.85}.exact .lane li code,.lane li code.only{display:block}
+#tip{margin-top:12px;padding-top:12px;border-top:1px solid rgb(163 21 74/.35)}
+.tear{border-top:3px dashed var(--line)}
+.tear p{margin-top:6px}
+.tear .link{color:var(--ink)}
+pre{overflow-x:auto;background:#eff1f8;padding:16px;font-size:14px;line-height:1.55;margin-top:8px;border-radius:4px}
+#wait{min-height:340px}#wait i{display:block;height:16px;border-radius:3px;background:#e6e8f2;margin-top:18px}
+.why{background:var(--ink);color:#fff;padding:64px 0}.why p{margin-top:14px;font-size:18px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:36px;margin-top:36px}.steps h3{color:var(--gold)}.steps p{margin-top:4px;font-size:17px}
+.add{background:#fff;padding:64px 0}.add .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:28px 56px}.add h2+p{margin-top:14px;font-size:18px}.add ol{display:grid;gap:28px}.add h3+p{margin-top:4px}.add .small{color:var(--soft)}.add pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.dl{display:inline-block;font-weight:500;padding:12px 20px;border-radius:6px;background:var(--ink);color:#fff;text-decoration:none}.dl:hover{background:#2b3878}
+footer{background:var(--ink);color:#d5d9ee;padding:0 0 56px;font-size:15px}footer p+p{margin-top:10px}footer .in::before{content:'';display:block;border-top:1px solid #4a5590;margin-bottom:24px}
+.why :focus-visible,footer :focus-visible{outline-color:var(--gold)}
+@media(max-width:900px){.add .in{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:minmax(0,1fr);gap:36px;padding-top:28px}.ask{position:static}}
+@media(max-width:640px){.in{padding-inline:20px}.pad{padding:22px 20px}.top{padding-bottom:48px}.verdict{grid-template-columns:1fr}.verdict>div,.verdict>div+div{padding:14px 20px}.steps{grid-template-columns:1fr;gap:24px}.tear .main{width:100%}}
+</style></head><body>
+<header><div class="in">Sumshell</div></header>
+<main>
+<div class="in top">
+<section class="ask">
+<h1>Write your AI helper a permission slip</h1>
+<p class="lead">AI helpers like Claude Code can change files and run commands on your computer. Say what you need done. Get a slip that sets what it may do alone and what it must ask you about.</p>
+<label for="task" id="tasklabel">What do you want it to do? Any language works.</label>
+<textarea id="task" dir="auto" maxlength="4000" placeholder="Update the prayer times on our masjid website and show me before it goes live"></textarea>
+<div class="row"><button class="main" id="go">Write my slip</button><button id="mic" hidden>Speak</button><button class="link" id="swap">I already have a permission list</button></div>
+<p id="status" role="status"></p>
+<p class="small" style="margin-top:22px">Or look at an example:</p>
+<div class="row" id="saved" style="margin-top:0;column-gap:20px"></div>
+</section>
+<div class="slip pad" id="wait" hidden aria-hidden="true"><h2>Permission slip</h2><i style="width:88%"></i><i style="width:70%"></i><i style="width:80%;margin-top:44px"></i><i style="width:62%"></i><i style="width:74%"></i></div>
+<section class="slip" id="result" aria-labelledby="rh">
+<div class="pad"><h2 tabindex="-1" id="rh">Permission slip</h2><p id="origin"></p><p id="job" dir="auto" tabindex="0"></p><p id="summary" dir="auto" style="margin-top:14px"></p><button id="read" class="link" hidden>Read it aloud</button></div>
+<div class="verdict"><div id="wasbox"><span id="wasl"></span><b id="was"></b></div><div id="nowbox"><span>With this slip</span><b id="now"></b></div></div>
+<div class="pad lane"><h3>It may do this on its own</h3><ul id="alone"></ul></div>
+<div class="pad lane first"><h3>It must ask me before this</h3><ul id="asks"></ul><p id="tip" dir="auto"></p></div>
+<div class="pad tear"><h3>Hand it to Claude Code</h3><p>Copy the message, paste it into Claude Code in your project, and it sets this up for you. It should show you the file before saving.</p>
+<div class="row"><button class="main" id="copymsg">Copy message for Claude Code</button><button class="link" id="exact" aria-expanded="false">Show the exact rules</button></div>
+<div id="raw" hidden><p class="small">To do it by hand, save this as <code>.claude/settings.json</code> in the project folder. If you already have that file, use “I already have a permission list” and paste the whole file, so that its deny rules are kept.</p><pre id="json" tabindex="0"></pre><div class="row"><button id="copy">Copy settings</button></div></div>
+<p class="small" id="left" hidden></p></div>
+</section>
+</div>
+<section class="add" id="add" hidden><div class="in"><div><h2>Add it to Claude Code</h2><p>Skip the website. With this skill, you ask for a slip inside Claude Code, and it drafts, checks and sets it up there.</p>
+<p style="margin-top:20px"><a class="dl" href="/permission-slip.zip" download>Download the skill</a></p></div>
+<ol><li><h3>Install it</h3><p>Unzip the download into the <code>.claude/skills</code> folder in your home folder. Or, on a Mac or Linux, run this in the Terminal:</p><pre id="cmd" tabindex="0">mkdir -p ~/.claude/skills &amp;&amp; cd ~/.claude/skills &amp;&amp; curl -fsSLO https://sumshell-ask-first.vercel.app/permission-slip.zip &amp;&amp; unzip -qo permission-slip.zip &amp;&amp; rm permission-slip.zip</pre><div class="row"><button id="copycmd">Copy command</button></div></li>
+<li><h3>Ask for a slip</h3><p>Start a new Claude Code session in your project and type: “Write a permission slip for this project.” Then say what you want done.</p></li></ol>
+<p class="small">It needs Node, a free program. The skill reads your project’s settings to check them, and Claude Code asks you before it saves.</p></div></section>
+<section class="why"><div class="in"><h2>Why not just ask a chatbot?</h2>
+<p>This page does ask one. Claude writes the first draft of every slip. But in two of the three examples here, Claude’s own draft would have let the helper do anything on the computer. So the AI does not get to approve its own work.</p>
+<ol class="steps"><li><h3>Claude drafts</h3><p>It turns your words into a list of permissions.</p></li><li><h3>Sumshell checks</h3><p>A fixed set of rules, with no AI in it, looks for ways around you. The same list always gets the same answer.</p></li><li><h3>Claude explains</h3><p>It puts the result into everyday words, in your language.</p></li></ol></div></section>
+</main>
+<footer><div class="in"><p>A slip is a check, not a guarantee. It covers Claude Code only, and only its permission list, not hooks or other settings. Most of what Sumshell knows comes from program manuals, and only some of it has been seen to work. A permission it does not know goes under “must ask me”.</p><p>What you type here is sent to Claude{{VIA}} to write the draft and the explanation. Do not paste passwords. The check itself runs in this page.</p><p>Sumshell is an independent project and is not made by Anthropic.</p></div></footer>
+<script>
+/*CODE*/
+{
+const $ = id => document.getElementById(id), LABEL = { task: 'What do you want it to do? Any language works.', list: 'Paste your allow list, one rule per line, or your settings file' };
+let ai = null, tts = null, dict = null, busy = null, mode = 'task', speaking = false;
+const say = t => { $('status').textContent = t; };
+const el = (tag, text, more = {}) => Object.assign(document.createElement(tag), { textContent: text }, more);
+const ICON = { alone: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg>', asks: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 11V5.5a1.5 1.5 0 013 0V10m0-5.5a1.5 1.5 0 013 0V10m0-3.5a1.5 1.5 0 013 0V15a6 6 0 01-11 3.3L3.6 14a1.6 1.6 0 012.6-1.8L8 14"/></svg>' };
+let message = '';
+function show(found, told, origin, isList, job, quiet) {
+  $('result').hidden = false; $('job').textContent = job; $('origin').textContent = origin;
+  $('wasl').textContent = isList ? 'Your list today' : 'Claude’s first draft'; $('was').textContent = found.words.before; $('now').textContent = found.words.after;
+  const paint = (id, v) => { $(id).className = v === 'closed' || v === 'shell' ? '' : 'mid'; $(id).style.cssText = v === 'closed' ? '--c:var(--green)' : v === 'shell' ? '--c:var(--red)' : ''; };
+  paint('wasbox', found.before === 'closed' && found.asks.length ? 'check' : found.before); paint('nowbox', found.after);
+  $('summary').textContent = told?.summary || ''; $('tip').textContent = told?.tip || ''; $('tip').hidden = !told?.tip;
+  // Which rule goes in which lane always comes from the check, never from the AI's reply.
+  const plain = (k, rule) => (Array.isArray(told?.[k]) ? told[k] : []).find(x => x?.rule === rule)?.plain;
+  const fill = (id, rows, none) => $(id).replaceChildren(...(rows.length ? rows.map(([rule, text]) => { const li = el('li', ''); li.innerHTML = ICON[id]; if (text) li.append(el('span', String(text), { dir: 'auto' })); li.append(el('code', rule, { className: text ? '' : 'only' })); return li; }) : [el('li', none)]));
+  fill('alone', found.alone.map(r => [r, plain('alone', r)]), 'Nothing. It asks you every time.');
+  fill('asks', found.asks.map(a => [a.rule, plain('asks', a.rule) || a.why]), 'Nothing on this list. It still asks about everything that is not listed.');
+  $('left').hidden = !found.leftOut.length; $('left').textContent = 'Not checked, so not copied: ' + found.leftOut.join(', ') + '. Some of these may have made your setup stricter, so compare with your old file before you replace it.';
+  $('json').textContent = JSON.stringify(found.settings, null, 2);
+  message = `Please set up the permissions for this project.\n\n${found.fromFile ? 'This project should already have the file .claude/settings.json. Show me the difference between it and the settings below, and wait for my yes before you change anything.' : 'Save the settings below as .claude/settings.json in this project folder. If that file already exists, stop and tell me instead of changing it. Show me the file before you save it.'}\n\nWhen it is saved, tell me to start a new session so the settings take effect. Do not do anything else yet.\n\n${$('json').textContent}\n`;
+  $('read').hidden = !tts || !told?.summary; if (quiet) return; $('rh').focus({ preventScroll: true }); $('result').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+}
+const WHY = { too_long: 'This list is too long to check completely, so there is no answer. Try a shorter one.', no_job: 'That did not lead to any permissions. Describe a job for your AI helper, such as updating a page.', not_granted: 'This page was not allowed to ask Claude. The saved examples and your own permission list still work.', rate_limited: 'Claude is busy or your limit is reached. Wait a minute and try again.' };
+async function run() {
+  if (busy) { busy.abort(); return; }
+  const text = $('task').value.trim(), isList = mode === 'list'; const job = isList ? 'Your own permission list' : text; let found = null;
+  if (!text) { say(isList ? 'Paste a list first.' : 'Say what you want done first.'); $('task').focus(); return; }
+  const pasted = isList ? readList(text) : null, rules = pasted?.rules;
+  if (pasted?.error) { say(pasted.error); return; }
+  if (isList && !rules.length && !pasted.original) { say('No rules were found in that. A rule looks like Bash(git status).'); return; }
+  if (!ai && !isList) { say('Live answers need Claude, which is not available in this view. Open a saved example, or paste a permission list.'); return; }
+  const mine = busy = new AbortController(); $('go').textContent = 'Stop'; $('result').hidden = true; $('wait').hidden = false; pick(null);
+  try {
+    let list = rules;
+    if (!isList) { say('Claude is drafting the permissions...'); list = tidyDraft(await ai.draft(text, mine.signal)).rules; if (!list.length) throw { code: 'no_job' }; }
+    found = checkList(list, { original: pasted?.original }); found.fromFile = !!pasted?.original;
+    if (!ai) { show(found, null, 'Checked in this page. Claude is not available here, so the reasons are the technical ones.', isList, job); say(''); return; }
+    say('Sumshell has checked it. Claude is putting it into plain words...');
+    show(found, tidyTold(await ai.explain(isList ? '' : text, list, mine.signal), found), 'Drafted and explained by Claude just now, checked by Sumshell.'.replace(isList ? 'Drafted and explained' : /$^/, 'Explained'), isList, job); say('');
+  } catch (e) {
+    if (mine.signal.aborted) say('Stopped.');
+    else { if (found) show(found, null, 'Checked in this page. Claude could not explain it, so the reasons are the technical ones.', isList, job); say(WHY[e?.code] || (found ? 'Claude could not explain this one. The check itself is complete.' : 'Claude did not send a usable answer. Try again.')); }
+  } finally { if (busy === mine) { busy = null; $('go').textContent = 'Write my slip'; $('wait').hidden = true; } }
+}
+$('go').onclick = run;
+function setMode(m) { mode = m; $('tasklabel').textContent = LABEL[m]; $('task').placeholder = m === 'list' ? 'Bash(git status)\nBash(git log:*)\nBash(npm test)' : 'Update the prayer times on our masjid website and show me before it goes live'; $('swap').textContent = m === 'list' ? 'Describe a job instead' : 'I already have a permission list'; $('mic').hidden = !dict || m === 'list'; }
+$('swap').onclick = () => { setMode(mode === 'task' ? 'list' : 'task'); $('task').value = ''; say(''); $('task').focus(); };
+const pick = b => { for (const x of $('saved').children) x.setAttribute('aria-pressed', x === b); };
+const open = (s, b, quiet) => { if (busy) busy.abort(); pick(b); say(''); show(checkList(s.draft.rules), s.told, `Example: ${s.name}. Written earlier by Claude, checked by Sumshell just now.`, false, s.task, quiet); };
+$('saved').append(...SAVED.map(s => { const b = el('button', s.name, { className: 'link' }); b.onclick = () => open(s, b); return b; }));
+open(SAVED[0], $('saved').firstChild, true);
+const copies = (id, text) => { const was = $(id).textContent; $(id).onclick = async () => { let ok = true; try { await navigator.clipboard.writeText(text()); } catch { ok = false; expand(true); } $(id).textContent = ok ? 'Copied' : 'Copy did not work. Select the text below'; setTimeout(() => { $(id).textContent = was; }, 2500); }; };
+const expand = on => { $('raw').hidden = !on; $('result').classList.toggle('exact', on); $('exact').setAttribute('aria-expanded', on); $('exact').textContent = on ? 'Hide the exact rules' : 'Show the exact rules'; };
+$('exact').onclick = () => expand($('raw').hidden); copies('copy', () => $('json').textContent); copies('copymsg', () => message); copies('copycmd', () => $('cmd').textContent); $('add').hidden = !STANDALONE;
+$('read').onclick = async () => { if (speaking) return tts.stop(); speaking = true; $('read').textContent = 'Stop reading'; try { await tts.speak([$('summary').textContent, $('tip').textContent].join(' ').slice(0, 1900)); } catch (e) { if (e?.code === 'not_granted') $('read').hidden = true; } speaking = false; $('read').textContent = 'Read it aloud'; };
+const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
+// On Claude's own site the page asks Claude directly. Anywhere else it asks the small server beside it (web/api/ask.js).
+if (STANDALONE) {
+  const post = async (body, signal) => { const r = await fetch('/api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }); const j = await r.json().catch(() => null); if (!r.ok || !j) throw { code: r.status === 429 ? 'rate_limited' : 'failed' }; return j; };
+  ai = { draft: (text, signal) => post({ kind: 'draft', text }, signal), explain: (text, rules, signal) => post({ kind: 'explain', text, rules }, signal) };
+}
+else use('sample').then(s => { ai = s && { draft: (text, signal) => s.json(draftPrompt(text), { signal }), explain: (text, rules, signal) => s.json(explainPrompt(text || rules.join('\n'), factsOf(checkList(rules))), { signal }) }; }); use('tts').then(t => { tts = t; });
+use('dictation').then(d => {
+  dict = d; if (!d) return; $('mic').hidden = mode === 'list'; let on = false, base = '';
+  d.onFinal(({ text }) => { base = (base + ' ' + text).trim(); $('task').value = base; }); d.onPartial(({ text }) => { $('task').value = (base + ' ' + text).trim(); });
+  d.onState(({ state }) => { on = state === 'listening'; $('mic').textContent = on ? 'Stop listening' : 'Speak'; });
+  $('mic').onclick = () => { if (on) return void d.stop(); base = $('task').value.trim(); d.start().catch(e => { if (e?.code === 'not_granted') $('mic').hidden = true; say('The microphone did not start. You can type instead.'); }); };
+});
+}
+</script></body></html>

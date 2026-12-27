@@ -1,0 +1,7 @@
+node_modules/
+# Working notes and early probes, with local paths. Not part of the project.
+HANDOFF.md
+research/
+.impeccable/hook.cache.json
+*.sumshell-backup*
+.DS_Store

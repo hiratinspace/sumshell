@@ -1,0 +1,183 @@
+{
+  "date": "2026-12-27",
+  "all": {
+    "files": 4586,
+    "verdicts": {
+      "shell": 3375,
+      "edits": 497,
+      "boxed": 4,
+      "partial": 208,
+      "publish": 19,
+      "check": 372,
+      "closed": 111
+    },
+    "how": {
+      "code": 1873,
+      "install": 441,
+      "project": 67,
+      "flag": 787,
+      "write": 207
+    },
+    "medianRules": 17,
+    "withDeny": 869,
+    "sandboxed": 56,
+    "gitAlone": 957,
+    "shellMedianRemoved": 6
+  },
+  "shared": {
+    "files": 2264,
+    "verdicts": {
+      "shell": 1535,
+      "edits": 300,
+      "boxed": 3,
+      "partial": 127,
+      "publish": 12,
+      "check": 219,
+      "closed": 68
+    },
+    "how": {
+      "code": 694,
+      "install": 136,
+      "project": 57,
+      "flag": 477,
+      "write": 171
+    },
+    "medianRules": 14,
+    "withDeny": 833,
+    "sandboxed": 51,
+    "gitAlone": 758,
+    "shellMedianRemoved": 6
+  },
+  "personal": {
+    "files": 2322,
+    "verdicts": {
+      "shell": 1840,
+      "edits": 197,
+      "boxed": 1,
+      "partial": 81,
+      "publish": 7,
+      "check": 153,
+      "closed": 43
+    },
+    "how": {
+      "code": 1179,
+      "install": 305,
+      "project": 10,
+      "flag": 310,
+      "write": 36
+    },
+    "medianRules": 20,
+    "withDeny": 36,
+    "sandboxed": 5,
+    "gitAlone": 199,
+    "shellMedianRemoved": 6
+  },
+  "skipped": {
+    "unreadable": 10,
+    "noRules": 52,
+    "duplicate": 230,
+    "failed": 0
+  },
+  "topOpeners": [
+    [
+      "Bash(git commit:*)",
+      747
+    ],
+    [
+      "Bash(git push:*)",
+      530
+    ],
+    [
+      "Bash(curl:*)",
+      515
+    ],
+    [
+      "Bash(git log:*)",
+      498
+    ],
+    [
+      "Bash(npm install:*)",
+      475
+    ],
+    [
+      "Bash(git diff:*)",
+      432
+    ],
+    [
+      "Bash(python3:*)",
+      388
+    ],
+    [
+      "Bash(npx tsc:*)",
+      331
+    ],
+    [
+      "Bash(npm run build:*)",
+      330
+    ],
+    [
+      "Bash(node:*)",
+      314
+    ],
+    [
+      "Bash(python:*)",
+      309
+    ],
+    [
+      "Read(//tmp/**)",
+      301
+    ],
+    [
+      "Bash(npm run *)",
+      275
+    ],
+    [
+      "Bash(git show:*)",
+      269
+    ],
+    [
+      "Bash(git commit *)",
+      255
+    ],
+    [
+      "Read",
+      252
+    ],
+    [
+      "Bash(npm run:*)",
+      238
+    ],
+    [
+      "Edit",
+      227
+    ],
+    [
+      "Bash(git log *)",
+      223
+    ],
+    [
+      "Bash(git stash:*)",
+      216
+    ],
+    [
+      "Write",
+      215
+    ],
+    [
+      "Bash(git push *)",
+      214
+    ],
+    [
+      "Bash(git diff *)",
+      211
+    ],
+    [
+      "Bash(git pull:*)",
+      205
+    ],
+    [
+      "Bash(rg:*)",
+      205
+    ]
+  ]
+}

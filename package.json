@@ -1,0 +1,37 @@
+{
+  "name": "sumshell",
+  "version": "0.4.0",
+  "description": "Find out what your AI agent's permission rules add up to.",
+  "type": "module",
+  "bin": {
+    "sumshell": "bin/sumshell.js"
+  },
+  "exports": "./src/index.js",
+  "files": [
+    "bin",
+    "src",
+    "hooks",
+    "skills",
+    ".claude-plugin",
+    "action.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.1"
+  },
+  "scripts": {
+    "test": "node --test",
+    "conformance": "node scripts/conformance.js",
+    "site": "node scripts/build-site.js",
+    "survey": "node scripts/survey.js"
+  },
+  "keywords": [
+    "claude-code",
+    "permissions",
+    "security",
+    "ai-agents",
+    "least-privilege"
+  ],
+  "license": "MIT"
+}

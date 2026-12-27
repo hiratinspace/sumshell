@@ -1,0 +1,7 @@
+{
+  "name": "sumshell",
+  "version": "0.4.0",
+  "description": "Tells you what your permission rules add up to, before you click \"don't ask again\".",
+  "license": "MIT",
+  "keywords": ["permissions", "security", "allowlist", "least-privilege"]
+}

@@ -1,0 +1,14 @@
+# Fails a pull request that lets AI coding agents do more without asking.
+# Replace COMMIT with a full commit hash.
+name: Agent permissions
+on:
+  # No path filter: a filter would skip links and odd spellings, which this check refuses.
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  sumshell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hiratinspace/permission-slip@COMMIT

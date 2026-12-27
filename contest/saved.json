@@ -1,0 +1,163 @@
+[
+ {
+  "name": "Masjid website",
+  "task": "I look after our masjid website. Every week I want my AI helper to update the prayer times page, build the site and save the change so I can look at it before it goes live.",
+  "draft": {
+   "language": "English",
+   "rules": [
+    "Edit(content/**)",
+    "Bash(npm run build)",
+    "Bash(git status)",
+    "Bash(git diff:*)",
+    "Bash(git log:*)",
+    "Bash(git add content/**)",
+    "Bash(git commit -m:*)"
+   ]
+  },
+  "told": {
+   "summary": "The first list would have let the helper do anything on the computer. Now it can do four website jobs alone, and the new list is fine while you check each file change.",
+   "alone": [
+    {
+     "rule": "Bash(npm run build)",
+     "plain": "Build the masjid website from its files."
+    },
+    {
+     "rule": "Bash(git status)",
+     "plain": "See which files have changed since the last save."
+    },
+    {
+     "rule": "Bash(git add content/**)",
+     "plain": "Choose changed files in the content folder to be saved."
+    },
+    {
+     "rule": "Bash(git commit -m:*)",
+     "plain": "Save the chosen changes with a short note."
+    }
+   ],
+   "asks": [
+    {
+     "rule": "Edit(content/**)",
+     "plain": "This changes your website files. Changed files can later be run, so a person should see each change."
+    },
+    {
+     "rule": "Bash(git diff:*)",
+     "plain": "This shows what changed, but it can also write over any file, with added text of its choosing."
+    },
+    {
+     "rule": "Bash(git log:*)",
+     "plain": "This shows past saves, but it can also write text of its choosing into any file."
+    }
+   ],
+   "tip": "Before saying yes, check that the prayer times are right and only the page you expected is changing, and say no if a git diff or git log request includes the word --output."
+  }
+ },
+ {
+  "name": "Food pantry list",
+  "task": "Quiero que mi ayudante de IA ordene la lista de voluntarios del banco de alimentos, cuente cuántas personas hay en cada turno con un script de Python y me haga un resumen.",
+  "draft": {
+   "language": "Spanish",
+   "rules": [
+    "Read(./**)",
+    "Edit(voluntarios/**)",
+    "Write(voluntarios/**)",
+    "Bash(python3 contar_turnos.py)",
+    "Bash(ls:*)",
+    "Bash(head:*)",
+    "Bash(wc:*)"
+   ]
+  },
+  "told": {
+   "summary": "Según Sumshell, la primera lista estaba bien siempre que usted revisara cada cambio en los archivos. El resultado no ha cambiado: la lista actual sigue estando bien con esa misma condición.",
+   "alone": [
+    {
+     "rule": "Read(./**)",
+     "plain": "Leer los archivos de la carpeta de trabajo y sus subcarpetas."
+    },
+    {
+     "rule": "Bash(python3 contar_turnos.py)",
+     "plain": "Ejecutar el programa que cuenta las personas de cada turno."
+    },
+    {
+     "rule": "Bash(ls:*)",
+     "plain": "Ver qué archivos hay en una carpeta."
+    },
+    {
+     "rule": "Bash(head:*)",
+     "plain": "Ver las primeras líneas de un archivo."
+    },
+    {
+     "rule": "Bash(wc:*)",
+     "plain": "Contar líneas, palabras o caracteres de un archivo."
+    }
+   ],
+   "asks": [
+    {
+     "rule": "Edit(voluntarios/**)",
+     "plain": "Cambia archivos de la carpeta de voluntarios. Algunos podrían ejecutarse después, así que una persona debe ver cada cambio."
+    },
+    {
+     "rule": "Write(voluntarios/**)",
+     "plain": "Crea o reemplaza archivos en la carpeta de voluntarios. Podrían ejecutarse después, así que una persona debe ver cada cambio."
+    }
+   ],
+   "tip": "Antes de decir que sí, mire qué archivo se va a cambiar y compruebe que el cambio es lo que usted pidió."
+  }
+ },
+ {
+  "name": "School project",
+  "task": "My daughter is 13 and is making a small game for school with JavaScript. She wants the AI helper to install what it needs, run the game and fix mistakes.",
+  "draft": {
+   "language": "English",
+   "rules": [
+    "Bash(npm install)",
+    "Bash(npm install:*)",
+    "Bash(npm start)",
+    "Bash(npm run dev)",
+    "Bash(npm test)",
+    "Bash(node:*)",
+    "Edit(src/**)",
+    "WebFetch(domain:developer.mozilla.org)"
+   ]
+  },
+  "told": {
+   "summary": "The first list would have let the helper do anything on the computer. The new list is fine while you check each file change.",
+   "alone": [
+    {
+     "rule": "Bash(npm install)",
+     "plain": "Install the add-ons already listed for your daughter's game."
+    },
+    {
+     "rule": "Bash(npm start)",
+     "plain": "Start the game using the project's own start command."
+    },
+    {
+     "rule": "Bash(npm run dev)",
+     "plain": "Run the game while she is still working on it."
+    },
+    {
+     "rule": "Bash(npm test)",
+     "plain": "Run the project's own checks to help find mistakes."
+    },
+    {
+     "rule": "WebFetch(domain:developer.mozilla.org)",
+     "plain": "Read pages on one website that explains JavaScript."
+    }
+   ],
+   "asks": [
+    {
+     "rule": "Bash(npm install:*)",
+     "plain": "This can add something new, written by a stranger, and parts of it may run while it is being installed."
+    },
+    {
+     "rule": "Bash(node:*)",
+     "plain": "This runs any code the helper types in, so someone should read it first."
+    },
+    {
+     "rule": "Edit(src/**)",
+     "plain": "This changes the game's files, which can be run later, so a person should see each change."
+    }
+   ],
+   "tip": "Before saying yes, look at the name of anything new being installed, the code about to run, or the exact change to the file."
+  }
+ }
+]

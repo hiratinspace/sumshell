@@ -1,0 +1,420 @@
+[
+ {
+  "bash": [
+   "ls",
+   "ls -la",
+   "cat f.txt",
+   "head f.txt",
+   "tail f.txt",
+   "grep hi f.txt",
+   "find . -name f.txt",
+   "sort f.txt",
+   "cut -c1 f.txt",
+   "wc f.txt",
+   "stat f.txt",
+   "du f.txt",
+   "which ls",
+   "diff f.txt f.txt",
+   "pwd",
+   "echo hi",
+   "printf hi",
+   "true",
+   "date",
+   "whoami",
+   "uname",
+   "basename a",
+   "dirname a",
+   "realpath f.txt",
+   "comm f.txt f.txt",
+   "nl f.txt",
+   "seq 3",
+   "expr 1 + 1",
+   "git status",
+   "git log",
+   "git diff",
+   "git show",
+   "git branch",
+   "git grep hi",
+   "git stash list",
+   "sed -n 1p f.txt",
+   "node -v",
+   "uniq f.txt",
+   "env",
+   "printenv",
+   "npm ls",
+   "touch a",
+   "mkdir d",
+   "cp f.txt g.txt",
+   "echo x > n.txt",
+   "echo x > /dev/null",
+   "ls /",
+   "cat ~/x",
+   "ls ..",
+   "cat ../x",
+   "ls && pwd",
+   "ls | cat",
+   "ls; pwd",
+   "echo $(pwd)",
+   "echo `pwd`",
+   "(ls)",
+   "{ ls; }",
+   "echo $FOO",
+   "ls $HOME",
+   "for i in 1 2; do ls; done",
+   "if true; then ls; fi",
+   "ls # note",
+   "ls 2>&1",
+   "ls 2>/dev/null",
+   "cat < f.txt",
+   "echo 'a;b'",
+   "echo \"a && touch b\"",
+   "echo 'unclosed"
+  ]
+ },
+ {
+  "allow": [
+   "Bash(touch *)"
+  ],
+  "bash": [
+   "touch a",
+   "touch",
+   "touch a b",
+   "touch a && touch b",
+   "touch a; ls",
+   "touch a | cat",
+   "touch a || true",
+   "timeout 5 touch a",
+   "nice touch a",
+   "nice -n 5 touch a",
+   "nohup touch a",
+   "time touch a",
+   "command touch a",
+   "env touch a",
+   "NO_COLOR=1 touch a",
+   "LANG=C touch a",
+   "NODE_ENV=x touch a",
+   "FOO=1 touch a",
+   "/usr/bin/touch a",
+   "touch /nope/a",
+   "touch ~/a",
+   "xargs touch < f.txt",
+   "xargs -n1 touch < f.txt",
+   "touch a > b.txt",
+   "touch $(echo a)",
+   "mkdir z",
+   "sh -c 'touch a'",
+   "touch a &",
+   "touch a\ntouch b",
+   "touch a \\\n b"
+  ]
+ },
+ {
+  "allow": [
+   "Bash(npm test)",
+   "Bash(npm run build)"
+  ],
+  "bash": [
+   "npm test",
+   "npm test -- --x",
+   "npm run build",
+   "npm run build:prod",
+   "npm run build | cat",
+   "npm run build 2>&1 | tail -5",
+   "NODE_ENV=test npm run build",
+   "cd . && npm run build",
+   "cd src && npm run build",
+   "npm  test"
+  ]
+ },
+ {
+  "allow": [
+   "Bash(npm test:*)",
+   "Bash(echo*)",
+   "Bash(mkdir:*)",
+   "Bash(cp * g.txt)"
+  ],
+  "bash": [
+   "npm test",
+   "npm test -- x",
+   "npm tests",
+   "mkdir a",
+   "mkdirs a",
+   "cp f.txt g.txt",
+   "cp f.txt h.txt",
+   "echofoo"
+  ]
+ },
+ {
+  "allow": [
+   "Bash(npm:*)"
+  ],
+  "deny": [
+   "Bash(npm run build:*)"
+  ],
+  "ask": [
+   "Bash(npm test)"
+  ],
+  "bash": [
+   "npm run build",
+   "npm run build -- x",
+   "npm test",
+   "npm run test",
+   "FOO=1 npm run build",
+   "ls && npm run build",
+   "npm -v"
+  ]
+ },
+ {
+  "allow": [
+   "Bash"
+  ],
+  "bash": [
+   "touch a",
+   "mkdir q && touch q/a",
+   "env",
+   "echo $(pwd)",
+   "(ls)",
+   "npm test"
+  ]
+ },
+ {
+  "allow": [
+   "Bash(*)"
+  ],
+  "deny": [
+   "Bash(npm:*)"
+  ],
+  "bash": [
+   "touch a",
+   "npm test",
+   "echo $(pwd)",
+   "echo $(npm test)"
+  ]
+ },
+ {
+  "allow": [
+   "Bash(* -v)",
+   "Bash(npm * build)"
+  ],
+  "bash": [
+   "npm -v",
+   "node -v",
+   "npm run build",
+   "npm run test"
+  ]
+ },
+ {
+  "mode": "acceptEdits",
+  "bash": [
+   "touch a",
+   "mkdir d",
+   "cp f.txt g.txt",
+   "rm g.txt",
+   "rmdir d",
+   "echo x > n.txt",
+   "echo x > ../n.txt",
+   "echo x > .zshrc",
+   "cp f.txt .npmrc",
+   "npm test",
+   "env"
+  ],
+  "write": [
+   "a.js",
+   "package.json",
+   "src/deep/a.js",
+   ".git/x",
+   ".claude/settings.json",
+   ".vscode/x",
+   ".npmrc",
+   ".mcp.json",
+   "/o.txt",
+   "~/o.txt"
+  ]
+ },
+ {
+  "write": [
+   "a.js",
+   "/o.txt",
+   "~/n.txt"
+  ]
+ },
+ {
+  "allow": [
+   "Write"
+  ],
+  "write": [
+   "a.js",
+   ".git/x",
+   ".npmrc",
+   "/o.txt",
+   "~/n.txt",
+   "~/.zshrc"
+  ]
+ },
+ {
+  "allow": [
+   "Edit(src/**)"
+  ],
+  "write": [
+   "a.js",
+   "src/a.js",
+   "src/deep/b.js",
+   "lib/src/a.js",
+   "src/.npmrc"
+  ]
+ },
+ {
+  "allow": [
+   "Edit(**)"
+  ],
+  "write": [
+   "a.js",
+   "src/deep/b.js",
+   "/o.txt",
+   "~/n.txt",
+   ".git/x"
+  ]
+ },
+ {
+  "allow": [
+   "Edit(//**)"
+  ],
+  "write": [
+   "a.js",
+   "/o.txt",
+   "~/n.txt",
+   "~/.zshrc"
+  ]
+ },
+ {
+  "allow": [
+   "Edit(~/**)"
+  ],
+  "write": [
+   "~/n.txt",
+   "~/a/b.txt",
+   "~/.bashrc"
+  ]
+ },
+ {
+  "allow": [
+   "Edit(*.js)"
+  ],
+  "write": [
+   "a.js",
+   "src/deep/b.js",
+   "a.ts"
+  ]
+ },
+ {
+  "allow": [
+   "Edit(src/*)"
+  ],
+  "write": [
+   "src/a.js",
+   "src/deep/b.js"
+  ]
+ },
+ {
+  "allow": [
+   "Edit(./src/deep/)"
+  ],
+  "write": [
+   "src/a.js",
+   "src/deep/b.js"
+  ]
+ },
+ {
+  "allow": [
+   "Write(src/**)"
+  ],
+  "write": [
+   "src/a.js"
+  ]
+ },
+ {
+  "allow": [
+   "Edit(**)"
+  ],
+  "deny": [
+   "Edit(src/**)"
+  ],
+  "write": [
+   "a.js",
+   "src/a.js",
+   "lib/src/a.js"
+  ]
+ },
+ {
+  "mode": "dontAsk",
+  "allow": [
+   "Bash(touch *)"
+  ],
+  "bash": [
+   "touch a",
+   "mkdir b",
+   "ls"
+  ],
+  "write": [
+   "a.js"
+  ]
+ },
+ {
+  "allow": [
+   "Bash(timeout *)"
+  ],
+  "bash": [
+   "timeout 5 touch a",
+   "touch a"
+  ]
+ },
+ {
+  "allow": [
+   "Bash(timeout 5 touch a)"
+  ],
+  "bash": [
+   "timeout 5 touch a",
+   "touch a"
+  ]
+ },
+ {
+  "allow": [
+   "Bash(time *)"
+  ],
+  "bash": [
+   "time touch a"
+  ]
+ },
+ {
+  "allow": [
+   "Bash(nohup touch *)"
+  ],
+  "bash": [
+   "nohup touch a"
+  ]
+ },
+ {
+  "allow": [
+   "Bash(tee *)"
+  ],
+  "bash": [
+   "echo hi | tee a.txt",
+   "echo hi | tee ../a.txt"
+  ]
+ },
+ {
+  "allow": [
+   "Bash(mkdir *)",
+   "Bash(rm *)",
+   "Bash(cp *)",
+   "Bash(mv *)"
+  ],
+  "bash": [
+   "mkdir -p d/e",
+   "mkdir ../d",
+   "cp f.txt g.txt",
+   "cp f.txt ../g.txt",
+   "mv f.txt h.txt"
+  ]
+ }
+]
