@@ -50,7 +50,7 @@ pre{overflow-x:auto;background:#eff1f8;padding:16px;font-size:14px;line-height:1
 .why{background:var(--ink);color:#fff;padding:64px 0}.why p{margin-top:14px;font-size:18px}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:36px;margin-top:36px}.steps h3{color:var(--gold)}.steps p{margin-top:4px;font-size:17px}
 .add{background:#fff;padding:64px 0}.add .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:28px 56px}.add h2+p{margin-top:14px;font-size:18px}.add ol{display:grid;gap:28px}.add h3+p{margin-top:4px}.add .small{color:var(--soft)}
-.add a{color:inherit}.cmd{display:flex;gap:12px;align-items:center;justify-content:space-between;background:#eff1f8;border-radius:6px;padding:8px 8px 8px 16px;margin-top:10px}.cmd code{font-size:15px;overflow-wrap:anywhere}.cmd button{flex:none;background:#fff}
+.add a{color:inherit}.cmd{display:flex;gap:12px;align-items:center;justify-content:space-between;background:#eff1f8;border-radius:6px;padding:8px 8px 8px 16px;margin-top:10px}.cmd code{font-size:15px;overflow-wrap:anywhere}.cmd button{flex:none;min-width:104px;background:#fff}
 footer{background:var(--ink);color:#d5d9ee;padding:0 0 56px;font-size:15px}footer p+p{margin-top:10px}footer .in::before{content:'';display:block;border-top:1px solid #4a5590;margin-bottom:24px}
 .why :focus-visible,footer :focus-visible{outline-color:var(--gold)}
 @media(max-width:900px){.add .in{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:minmax(0,1fr);gap:36px;padding-top:28px}.ask{position:static}}
@@ -85,10 +85,10 @@ footer{background:var(--ink);color:#d5d9ee;padding:0 0 56px;font-size:15px}foote
 <p class="small" style="margin-top:20px">It needs Node, a free program. The skill reads your project’s settings to check them, and Claude Code asks you before it saves.</p>
 <p class="small" style="margin-top:10px">Rather not use the plugin? <a href="/permission-slip.zip" download>Download the skill</a> and unzip it into the <code>.claude/skills</code> folder in your home folder.</p></div>
 <ol><li><h3>Add it once</h3><p>Type these two lines in Claude Code in the Terminal, one at a time:</p>
-<div class="cmd"><code id="cmd1" tabindex="0">/plugin marketplace add hiratinspace/permission-slip</code><button id="copy1" aria-label="Copy the first line">Copy</button></div>
-<div class="cmd"><code id="cmd2" tabindex="0">/plugin install permission-slip@sumshell</code><button id="copy2" aria-label="Copy the second line">Copy</button></div></li>
+<div class="cmd"><code id="cmd1" tabindex="0">/plugin marketplace add hiratinspace/permission-slip</code><button id="copy1" aria-describedby="cmd1">Copy</button></div>
+<div class="cmd"><code id="cmd2" tabindex="0">/plugin install permission-slip@sumshell</code><button id="copy2" aria-describedby="cmd2">Copy</button></div></li>
 <li><h3>Ask for a slip</h3><p>Start a new session in your project and say:</p>
-<div class="cmd"><code id="cmd3" tabindex="0">Write a permission slip for this project</code><button id="copy3" aria-label="Copy the request">Copy</button></div></li></ol></div></section>
+<div class="cmd"><code id="cmd3" tabindex="0">Write a permission slip for this project</code><button id="copy3" aria-describedby="cmd3">Copy</button></div></li></ol></div></section>
 <section class="why"><div class="in"><h2>Why not just ask a chatbot?</h2>
 <p>This page does ask one. Claude writes the first draft of every slip. But in two of the three examples here, Claude’s own draft would have let the helper do anything on the computer. So the AI does not get to approve its own work.</p>
 <ol class="steps"><li><h3>Claude drafts</h3><p>It turns your words into a list of permissions.</p></li><li><h3>Sumshell checks</h3><p>A fixed set of rules, with no AI in it, looks for ways around you. The same list always gets the same answer.</p></li><li><h3>Claude explains</h3><p>It puts the result into everyday words, in your language.</p></li></ol></div></section>
@@ -1769,9 +1769,9 @@ const pick = b => { for (const x of $('saved').children) x.setAttribute('aria-pr
 const open = (s, b, quiet) => { if (busy) busy.abort(); pick(b); say(''); show(checkList(s.draft.rules), s.told, `Example: ${s.name}. Written earlier by Claude, checked by Sumshell just now.`, false, s.task, quiet); };
 $('saved').append(...SAVED.map(s => { const b = el('button', s.name, { className: 'link' }); b.onclick = () => open(s, b); return b; }));
 open(SAVED[0], $('saved').firstChild, true);
-const copies = (id, text) => { const was = $(id).textContent; $(id).onclick = async () => { let ok = true; try { await navigator.clipboard.writeText(text()); } catch { ok = false; expand(true); } $(id).textContent = ok ? 'Copied' : 'Copy did not work. Select the text below'; setTimeout(() => { $(id).textContent = was; }, 2500); }; };
+const copies = (id, text, from) => { const was = $(id).textContent; $(id).onclick = async () => { let ok = true; try { await navigator.clipboard.writeText(text()); } catch { ok = false; if (from) getSelection().selectAllChildren($(from)); else expand(true); } $(id).textContent = ok ? 'Copied' : from ? 'Selected' : 'Copy did not work. Select the text below'; setTimeout(() => { $(id).textContent = was; }, 2500); }; };
 const expand = on => { $('raw').hidden = !on; $('result').classList.toggle('exact', on); $('exact').setAttribute('aria-expanded', on); $('exact').textContent = on ? 'Hide the exact rules' : 'Show the exact rules'; };
-$('exact').onclick = () => expand($('raw').hidden); copies('copy', () => $('json').textContent); copies('copymsg', () => message); for (const n of [1, 2, 3]) copies('copy' + n, () => $('cmd' + n).textContent); $('add').hidden = !STANDALONE;
+$('exact').onclick = () => expand($('raw').hidden); copies('copy', () => $('json').textContent); copies('copymsg', () => message); for (const n of [1, 2, 3]) copies('copy' + n, () => $('cmd' + n).textContent, 'cmd' + n); $('add').hidden = !STANDALONE;
 $('read').onclick = async () => { if (speaking) return tts.stop(); speaking = true; $('read').textContent = 'Stop reading'; try { await tts.speak([$('summary').textContent, $('tip').textContent].join(' ').slice(0, 1900)); } catch (e) { if (e?.code === 'not_granted') $('read').hidden = true; } speaking = false; $('read').textContent = 'Read it aloud'; };
 const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
 // On Claude's own site the page asks Claude directly. Anywhere else it asks the small server beside it (web/api/ask.js).
