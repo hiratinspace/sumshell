@@ -1,6 +1,6 @@
 # Permission slip
 
-[![Test](https://github.com/hiratinspace/permission-slip/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/hiratinspace/permission-slip/actions/workflows/test.yml)
+[![Test](https://github.com/hiratinspace/sumshell/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/hiratinspace/sumshell/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Say what you want your AI helper to do, in any language. Get a slip that sets what it may do on its own and what it must ask you about first.
@@ -65,7 +65,7 @@ What you type is sent to Claude, through the site's server and Vercel, to write 
 The skill drafts, checks and saves the slip inside Claude Code. It needs Node. In Claude Code, type these two lines, one at a time:
 
 ```
-/plugin marketplace add hiratinspace/permission-slip
+/plugin marketplace add hiratinspace/sumshell
 ```
 
 ```
@@ -81,7 +81,7 @@ Without the plugin: download [permission-slip.zip](https://sumshell-ask-first.ve
 This is a second, separate plugin for people who write permission rules often. It [warns you](#claude-code-plugin) when saved permissions add up to more than they seem.
 
 ```bash
-claude plugin marketplace add hiratinspace/permission-slip
+claude plugin marketplace add hiratinspace/sumshell
 ```
 
 ```bash
