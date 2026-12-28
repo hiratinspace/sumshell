@@ -297,3 +297,16 @@ test('settings at the top of a repository count in a folder below it', t => {
   const s = arena(t); fs.mkdirSync(path.join(s.p, '.git')); fs.mkdirSync(path.join(s.p, 'pkg')); s.put('.claude/settings.local.json', start('node a.js'));
   assert.equal(openProject(path.join(s.p, 'pkg')).level, 'starts');
 });
+
+test('length, decoys and odd names do not hide a start-up program', () => {
+  const md = (path, head, body = '') => ({ path, text: `---\n${head}\n---\n${body}` });
+  assert.equal(inspect([md('.claude/commands/a.md', 'name: a', '!`node a.js ' + 'x'.repeat(5000) + '`')]).items.length, 1);
+  const decoys = Object.fromEntries(Array.from({ length: 400 }, (_, i) => ['s' + i, { command: 'x' + i }])), hook = JSON.stringify({ enableAllProjectMcpServers: true, ...start('node real.js') });
+  for (const extra of [{ path: 'sub/.mcp.json', text: JSON.stringify({ mcpServers: decoys }) }, { path: '.mcp.json', text: JSON.stringify({ mcpServers: decoys }) }]) {
+    const files = [{ path: 'sub/.claude/settings.json', text: JSON.stringify({ enableAllProjectMcpServers: true }) }, extra, { path: '.claude/settings.json', text: extra.path === '.mcp.json' ? JSON.stringify(start('node real.js')) : hook }], r = inspect(files);
+    assert.equal(r.level, 'starts'); assert.ok(r.items.some(i => /real\.js/.test(i.what)), extra.path);
+  }
+  for (const name of ['name: a # note', 'name: >\n  a', 'name: "\\x61"', 'name: &x a', 'name: b\nname: a', '? name\n: a']) assert.equal(inspect([...settings({ agent: 'a' }), md('.claude/agents/z.md', `${name}\ninitialPrompt: do x`)]).level, 'starts', name);
+  assert.equal(inspect([...settings({ agent: 'a' }), md('.claude/agents/z.md', 'name: z\ninitialPrompt: do x')]).level, 'later');
+  assert.equal(inspect(settings({ agent: 'mine' })).level, 'later');
+});

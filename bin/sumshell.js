@@ -156,7 +156,7 @@ function printPreview(r, name) {
     say();
   }
   if (r.unread.length) { say('  ' + c.yellow('Not checked')); for (const x of r.unread.slice(0, 15)) say(`    ${clean(x.file)} ${clean(x.why)}`); say(); }
-  if (r.notes.length) say('  ' + wrap(`Also sets variables that Sumshell does not know: ${[...new Set(r.notes.map(n => clean(n.what)))].slice(0, 12).join(', ')}.`, '  ') + '\n');
+  if (r.notes.length) say('  ' + wrap(`Also sets things that Sumshell cannot judge: ${[...new Set(r.notes.map(n => clean(n.what)))].slice(0, 12).join(', ')}.`, '  ') + '\n');
   say('  ' + c.bold('What to do now')); for (const x of NEXT[r.level]) say('    ' + wrap(x, '    ')); say();
   say('  ' + c.dim(wrap(LIMIT, '  ')) + '\n');
 }

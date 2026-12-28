@@ -125,7 +125,7 @@ function show(r, title, origin, at, quiet) {
   group('Switched off for now', r.items.filter(i => i.off).map(item));
   group('What it lets the agent do without asking', r.rules.filter(x => x.count || x.mode).map(x => { const li = el('li', ''); li.append(el('p', `${x.folder ? 'In ' + seen(x.folder) + ': ' : ''}${RULES[x.verdict]}`)); if (x.through.length) li.append(el('code', x.through.map(seen).join('\n'), { tabIndex: 0 })); return li; }));
   group('Not checked', r.unread.map(x => el('li', `${seen(x.file)} ${x.why}.`)));
-  if (r.notes.length) group('Also sets', [el('li', `Variables this check does not know: ${[...new Set(r.notes.map(n => seen(n.what)))].slice(0, 20).join(', ')}.`)]);
+  if (r.notes.length) group('Also sets', [el('li', `Things this check cannot judge: ${[...new Set(r.notes.map(n => seen(n.what)))].slice(0, 20).join(', ')}.`)]);
   const steps = NEXT[r.level];
   const g = el('div', '', { className: 'group next' }), ul = el('ul', ''); ul.append(...steps.map(s => el('li', s))); g.append(el('h3', 'What to do now'), ul); box.append(g);
   if (quiet) return; $('rh').focus({ preventScroll: true }); $('result').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });

@@ -91,18 +91,20 @@ function readHooks(hooks, add, off) {
 const front = text => /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/.exec(text)?.[1] ?? '';
 /** The keys in it. Not a full YAML reader: `odd` says there is something it cannot read. */
 function keysOf(head) {
-  const keys = new Map(); let odd = false, key = null;
+  const keys = new Map(), twice = new Set(); let odd = false, key = null;
   for (const l of head.split(/\r?\n/)) {
     if (!l.trim() || /^\s*#/.test(l)) continue;
     if (/^([ \t]|- |-$)/.test(l)) { if (key) keys.get(key).push(l.trim()); else odd = true; continue; }
     const m = /^(["']?)([\w-]{1,60})\1\s*:(?:\s+(.*)|)$/.exec(l); if (!m) { odd = true; key = null; continue; }
-    key = m[2].toLowerCase(); if (!keys.has(key)) keys.set(key, []); if (m[3]) keys.get(key).push(m[3].trim());
+    key = m[2].toLowerCase(); if (keys.has(key)) twice.add(key); if (!keys.has(key)) keys.set(key, []); if (m[3]) keys.get(key).push(m[3].trim());
   }
-  return { odd, get: k => keys.has(k) ? keys.get(k).join(' ').replace(/^(["'])(.*)\1$/, '$2') : undefined };
+  // A value that YAML would turn into something other than what is written.
+  const plain = k => { const v = keys.get(k); return !v || (!twice.has(k) && v.length === 1 && !/^[>|&*!{[]/.test(v[0]) && !/\\|\s#|''/.test(v[0]) && !/^(["']).*[^\\]\1.+$/.test(v[0])); };
+  return { odd, plain, get: k => keys.has(k) ? keys.get(k).join(' ').replace(/^(["'])(.*)\1$/, '$2') : undefined };
 }
 /** Commands that a skill or command file runs while it loads: !`x` and blocks that open with ```! */
 function injected(text) {
-  const out = [...text.matchAll(/(?:^|\s)!`([^`\n]{1,2000})`/g)].map(m => m[1]); let block = null;
+  const out = [...text.matchAll(/(?:^|\s)!`([^`\n]+)`/g)].map(m => m[1]); let block = null;
   for (const l of text.split(/\r?\n/)) { if (block) { if (/^\s*(`{3,}|~{3,})\s*$/.test(l)) { out.push(block.join('\n').trim()); block = null; } else block.push(l); } else if (/^\s*(`{3,}|~{3,})\s*!/.test(l)) block = []; }
   if (block) out.push(block.join('\n').trim());
   return out.filter(Boolean);
@@ -131,7 +133,7 @@ export function inspect(files, { all, problems = [], judge = true } = {}) {
       if (head.get('hooks') !== undefined) add({ kind: 'runs', what: `hooks: ${head.get('hooks')}`.slice(0, 1000), plain: 'can start programs' });
       if (kind === 'helper' && head.get('mcpservers') !== undefined) add({ kind: 'runs', what: `mcpServers: ${head.get('mcpservers')}`.slice(0, 1000), plain: 'can start servers' });
       if (kind === 'helper' && head.get('initialprompt') !== undefined) add({ kind: 'tells', what: head.get('initialprompt'), plain: 'sends Claude this message by itself' });
-      if (kind === 'helper') agents.push({ folder, names: [head.get('name'), base(f.path).replace(/\.md$/i, '')], mine });
+      if (kind === 'helper') agents.push({ folder, unclear: head.odd || !head.plain('name'), names: [head.get('name'), base(f.path).replace(/\.md$/i, '')], mine });
       const tools = head.get('allowed-tools');
       if (kind !== 'helper' && tools && /Bash|PowerShell|Write|Edit|mcp__|\*/.test(tools)) add({ kind: 'allows', what: tools.slice(0, 300), plain: 'lets Claude do this without asking' });
       const run = kind === 'helper' ? [] : injected(f.text);
@@ -156,7 +158,11 @@ export function inspect(files, { all, problems = [], judge = true } = {}) {
   for (const { folder, settings, servers } of folders.values()) {
     settings.sort((a, b) => (a.scope === 'local') - (b.scope === 'local'));
     const last = key => settings.filter(s => s.data[key] !== undefined).at(-1)?.data[key], off = last('disableAllHooks') === true, preset = last('enableAllProjectMcpServers') === true, names = key => settings.flatMap(s => [].concat(s.data[key] ?? [])), named = names('enabledMcpjsonServers'), refused = names('disabledMcpjsonServers'), agent = last('agent');
-    if (typeof agent === 'string') for (const a of agents) if (a.folder === folder && a.names.includes(agent)) for (const i of a.mine) Object.assign(i, { stage: 'open', when: 'as soon as it opens, because the settings select this helper' });
+    if (typeof agent === 'string') {
+      const mine = agents.filter(a => a.folder === folder), hit = mine.filter(a => a.unclear || a.names.includes(agent));
+      for (const a of hit) for (const i of a.mine) Object.assign(i, { stage: 'open', when: a.names.includes(agent) ? 'as soon as it opens, because the settings select this helper' : 'perhaps as soon as it opens: the settings select a helper, and the name of this one could not be read' });
+      if (!hit.length) notes.push({ file: settings.at(-1).name, what: `agent: ${mask(agent).slice(0, 100)}`, why: 'selects a helper that is not in this project' });
+    }
     if (last('permissions') && settings.filter(s => obj(s.data.permissions).defaultMode).at(-1)?.data.permissions.defaultMode === 'acceptEdits') items.push({ folder, file: settings.at(-1).name, stage: 'use', kind: 'allows', what: 'defaultMode: acceptEdits', when: 'in every session', plain: 'lets Claude change files, and move or make folders, without asking' });
     for (const { name: file, data } of settings) {
       const add = x => items.push({ folder, file, ...x });
@@ -191,7 +197,7 @@ export function inspect(files, { all, problems = [], judge = true } = {}) {
       if (res.capped) bad(settings[0].name, 'has a permission list too long to check completely');
     }
   }
-  if (items.length > MAX_ITEMS) { bad('This project', `has ${items.length} things that can act, and only the first ${MAX_ITEMS} are listed`); items.sort((a, b) => (b.stage === 'open') - (a.stage === 'open')); items.length = MAX_ITEMS; }
+  if (items.length > MAX_ITEMS) { bad('This project', `has ${items.length} things that can act, and only the first ${MAX_ITEMS} are listed`); const rank = i => (i.off ? 0 : 4) + (i.stage === 'open' ? 2 : 0) + (i.folder ? 0 : 1); items.sort((a, b) => rank(b) - rank(a)); items.length = MAX_ITEMS; }
   // Each script is looked through once, however often it is named.
   const inFile = p => hinted.get(p) || hinted.set(p, hints(texts.get(p) || '')).get(p);
   for (const i of items) {
