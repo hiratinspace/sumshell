@@ -444,7 +444,7 @@ export function tracked(file) {
   for (let i = 0; i < 64 && !repo; i++) { repo = fs.existsSync(path.join(at, '.git')); if (path.dirname(at) === at) break; at = path.dirname(at); }
   if (!repo) return false;
   try { if (git(root, 'rev-parse', '--is-inside-work-tree').stdout.trim() !== 'true') return true; } catch { return true; }
-  // Only a clean "not in git" counts as personal. A .claude that is a link in git, or any answer
+  // Only a clean "not in git" counts as personal. A .claude that is a link or a submodule in git, or any answer
   // git could not give, counts as shared.
-  try { return git(root, 'ls-files', '--error-unmatch', '--', ':(icase,literal)' + name.split(path.sep).join('/')).status !== 1 || /^120000 /m.test(git(root, 'ls-files', '-s', '--', ':(icase,literal)' + path.dirname(name)).stdout); } catch { return true; }
+  try { return git(root, 'ls-files', '--error-unmatch', '--', ':(icase,literal)' + name.split(path.sep).join('/')).status !== 1 || /^1[26]0000 /m.test(git(root, 'ls-files', '-s', '--', ':(icase,literal)' + path.dirname(name)).stdout); } catch { return true; }
 }

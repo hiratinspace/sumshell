@@ -212,7 +212,8 @@ async function main() {
     const file = path.resolve(o.settings), inside = (f, dir) => f.startsWith(dir + path.sep);
     const known = inside(file, path.resolve(configDir())) ? 'user' : /managed-settings\.json$/.test(file) ? 'managed' : path.basename(path.dirname(file)) === '.claude' ? (path.basename(file) === 'settings.local.json' ? 'local' : path.basename(file) === 'settings.json' ? 'project' : '') : '';
     const s = readSettings(file, known || 'user'); if (!s) throw new Error(`No file at ${o.settings}.`);
-    if (known) return [s];
+    // Anyone can give a file the name of a managed one.
+    if (known) return [{ ...s, unknown: known === 'managed' }];
     const rank = x => RANK[analyze(loadPolicy([x], over)).verdict], other = { ...s, scope: 'project' };
     if (rank(other) > rank(s)) { readAs = 'Read as a project file, where it comes out worse than as your own user file. A rule that starts with one slash means the project folder there.'; return [other]; }
     if (rank(s) > rank(other)) readAs = 'Read as your own user file, where it comes out worse than as a project file. A mode set here counts, and a rule that starts with one slash means ~/.claude.';

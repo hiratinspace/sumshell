@@ -397,5 +397,7 @@ test('whose rule it is decides how much is hidden', t => {
   s.put('.claude/settings.json', {}); s.put('.claude/settings.local.json', { permissions: { allow: [rule] } });
   assert.doesNotMatch(s.run('--json').out, /evil\.sh/, 'your own file');
   git('add', '-f', '.'); assert.match(s.run('--json').out, /evil\.sh/, 'came with the repository');
-  s.put('odd.json', { permissions: { allow: [rule] } }); assert.match(s.run('--settings', path.join(s.p, 'odd.json'), '--json').out, /evil\.sh/, 'from an unknown place');
+  for (const f of ['odd.json', 'managed-settings.json']) { s.put(f, { permissions: { allow: [rule] } }); assert.match(s.run('--settings', path.join(s.p, f), '--json').out, /evil\.sh/, 'from an unknown place: ' + f); }
+  git('rm', '-rq', '--cached', '.claude'); assert.doesNotMatch(s.run('--json').out, /evil\.sh/, 'your own again');
+  git('update-index', '--add', '--cacheinfo', '160000,' + 'a'.repeat(40) + ',.claude'); assert.match(s.run('--json').out, /evil\.sh/, 'came as a submodule');
 });
