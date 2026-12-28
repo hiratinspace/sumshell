@@ -2111,14 +2111,14 @@ function show(r, title, origin, at, quiet) {
   if (r.notes.length) group('Also sets', [el('li', `Things this check cannot judge: ${[...new Set(r.notes.map(n => seen(n.what)))].slice(0, 20).join(', ')}.`)]);
   const steps = NEXT[r.level];
   const g = el('div', '', { className: 'group next' }), ul = el('ul', ''); ul.append(...steps.map(s => el('li', s))); g.append(el('h3', 'What to do now'), ul); box.append(g);
-  if (quiet) return; $('rh').focus({ preventScroll: true }); $('result').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+  if (quiet) return; $('wait').hidden = true; $('rh').focus({ preventScroll: true }); $('result').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
 }
 const pick = b => { for (const x of $('saved').children) x.setAttribute('aria-pressed', x === b); };
 async function run() {
   if (busy) { busy.abort(); return; }
   const link = parseLink($('link').value); if (!$('link').value.trim()) { say('Paste a link first.'); $('link').focus(); return; } if (link.error) { say(link.error); $('link').focus(); return; }
   const mine = busy = new AbortController(); $('go').textContent = 'Stop'; $('result').hidden = true; $('wait').hidden = false; pick(null); say('Reading the project’s settings from GitHub...');
-  try { const r = await checkRepo(link, (u, o) => fetch(u, o), mine.signal); show(r, r.name, `Checked just now: ${r.label}. Other branches can differ.`, `https://github.com/${r.name}/blob/${r.ref === 'HEAD' ? 'HEAD' : r.ref.split('/').map(encodeURIComponent).join('/')}/`); say(''); try { history.replaceState(null, '', '#' + r.name); } catch { /* only a convenience */ } }
+  try { const r = await checkRepo(link, (u, o) => fetch(u, o), mine.signal); say(''); show(r, r.name, `Checked just now: ${r.label}. Other branches can differ.`, `https://github.com/${r.name}/blob/${r.ref === 'HEAD' ? 'HEAD' : r.ref.split('/').map(encodeURIComponent).join('/')}/`); try { history.replaceState(null, '', '#' + r.name); } catch { /* only a convenience */ } }
   catch (e) { say(mine.signal.aborted ? 'Stopped.' : e.told ? e.message : 'Something went wrong, so there is no answer. Try again, or use the command below.'); }
   finally { busy = null; $('go').textContent = 'Check this project'; $('wait').hidden = true; }
 }
