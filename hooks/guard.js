@@ -203,7 +203,9 @@ const BRINGS = /\b(git\b[^\n]*\b(pull|merge|checkout|switch|rebase|reset|clone|s
 /** What the project's shared files would start. Personal files that are not in git are the user's own. */
 function shared(dir, personal) {
   const r = openProject(dir, { deep: false, judge: false, deadline: Date.now() + 2500 });
-  const items = r.items.filter(i => !i.folder && !(personal && /settings\.local\.json$/i.test(i.file)) && i.kind !== 'allows');
+  // Asked about the file that was really read, which can be the one at the top of the repository.
+  const mine = !!r.local && personal(r.local);
+  const items = r.items.filter(i => !i.folder && !(mine && /settings\.local\.json$/i.test(i.file)) && i.kind !== 'allows');
   // The text of a script that runs on opening counts too: the same line can start something else tomorrow.
   const marks = items.map(i => hash(nameOf(i))), scripts = Object.fromEntries(items.filter(i => i.stage === 'open' && !i.off).flatMap(i => i.files).map(p => [hash(p), hash(r.texts.get(p) ?? '')]));
   // A broken settings file is reported by the check of the rules.
@@ -275,12 +277,12 @@ function check(input) {
   // What is kept between events. Too much to keep is remembered as just that.
   const keep = () => size > 300000 ? { v: 2, big: true } : { v: 2, now };
   const session = 'session-' + hash(String(input.session_id));
-  const top = process.env.CLAUDE_PROJECT_DIR || input.cwd, own = () => { const l = read.find(s => s.scope === 'local' && path.dirname(path.dirname(s.file)) === path.resolve(top)); return !(l && tracked(l.file)); };
+  const top = process.env.CLAUDE_PROJECT_DIR || input.cwd, own = file => !tracked(file);
 
   if (input.hook_event_name === 'PostToolUse') {
     const command = String(input.tool_input?.command ?? '');
     if (input.tool_name !== 'Bash' || !BRINGS.test(command) || command.length > 5000) return null;
-    const out = [], { said: news, lost } = gained(top, place, own());
+    const out = [], { said: news, lost } = gained(top, place, own);
     if (news) {
       out.push(news[0].toUpperCase() + news.slice(1) + ' It takes effect the next time the project is opened, and some of it at once.');
       // The end of this turn need not say the same thing again.
@@ -299,7 +301,7 @@ function check(input) {
   if (input.hook_event_name === 'SessionStart') {
     if (load(session)?.v !== 2) trySave(session, keep());
     try { tidy(); } catch { /* only housekeeping */ }
-    const { said: news } = gained(top, place, own()), rest = opening();
+    const { said: news } = gained(top, place, own), rest = opening();
     if (!news) return rest;
     return rest ? `${rest.replace(/ Run \/sumshell:check to see (more|how)\.$/, '')} Also, ${news} Run /sumshell:check to see more.` : `Sumshell: ${news} Read ${news.startsWith('this project starts') ? 'it' : 'the change'} before you rely on this project.`;
   }

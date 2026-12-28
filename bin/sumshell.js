@@ -280,6 +280,7 @@ async function main() {
   // Where a path in a rule starts: ~/.claude for your own file, the project folder for a project file.
   const there = (p, src) => { const at = path.dirname(src.file); return !/^(~|\/\/)/.test(p) && fs.existsSync(path.join(src.scope === 'user' ? (o.settings ? at : configDir()) : o.settings && path.basename(at) !== '.claude' ? at : o.settings ? path.dirname(at) : path.resolve(dir), p)); };
   if (cmd === 'clean') {
+    const tame = t => clean(mask(t, { strict: false }));
     const found = tidy(sources, { exists: there }), mine = found.filter(x => x.scope !== 'managed');
     const fixable = mine.filter(x => x.list === 'allow' ? x.kind === 'secret' : x.use.length && !secretsIn(x.text).length);
     const changed = o.write && fixable.length ? rewrite(sources, s => Object.fromEntries(['allow', 'ask', 'deny'].map(list => {
@@ -287,17 +288,17 @@ async function main() {
       // An allow rule with a password in it goes. A block or ask rule never goes without a working one in its place.
       return [list, { drop: r => gone.has(r), add: here.flatMap(x => x.use) }];
     }))) : [];
-    if (o.json) return out({ found, changed }), found.length ? 1 : 0;
+    if (o.json) return out({ found: found.map(x => ({ ...x, text: mask(x.text, { strict: false }) })), changed }), found.length ? 1 : 0;
     say();
     if (!found.length) say('  ' + c.bold('Nothing to clean up.') + ' No block rule with a known mistake and no password was found.\n');
     const dead = found.filter(x => x.kind === 'dead'), held = found.filter(x => x.kind === 'secret');
     if (dead.length) {
       say('  ' + c.bold(`${dead.length} ${dead.length === 1 ? 'rule' : 'rules'} that ${dead.length === 1 ? 'does' : 'do'} not work as written`) + '\n');
-      for (const x of dead) { say(`  ${c.red('−')} ${clean(x.text)}  ${c.dim(`${x.list}, ${clean(x.source)}`)}`); for (const u of x.use) say(`  ${c.green('+')} ${clean(u)}`); say('    ' + c.dim(wrap(x.why + '.' + (x.use.length ? '' : ' Rewrite it by hand.'), '    ')) + '\n'); }
+      for (const x of dead) { say(`  ${c.red('−')} ${tame(x.text)}  ${c.dim(`${x.list}, ${clean(x.source)}`)}`); for (const u of x.use) say(`  ${c.green('+')} ${clean(u)}`); say('    ' + c.dim(wrap(x.why + '.' + (x.use.length ? '' : ' Rewrite it by hand.'), '    ')) + '\n'); }
     }
     if (held.length) {
       say('  ' + c.bold(`${held.length} ${held.length === 1 ? 'rule has' : 'rules have'} a password or key written into ${held.length === 1 ? 'it' : 'them'}`) + '\n');
-      for (const x of held) say(`  ${c.red('−')} ${clean(x.text)}  ${c.dim(`${x.list}, ${clean(x.source)}`)}`);
+      for (const x of held) say(`  ${c.red('−')} ${tame(x.text)}  ${c.dim(`${x.list}, ${clean(x.source)}`)}`);
       if (held.some(x => x.list !== 'allow')) say('\n  ' + wrap('A block or ask rule is left in place, because taking it out would allow more. Rewrite it by hand without the password.', '  '));
       say('\n  ' + wrap('Taking the rule out does not make the password safe again. Change the password too, because anything that could read this file may have it.', '  ') + '\n');
     }

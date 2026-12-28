@@ -17,7 +17,9 @@ const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
 const str = x => typeof x === 'string' ? x : JSON.stringify(x) ?? '';
 const arr = x => Array.isArray(x) ? x : [];
 const base = p => p.split('/').at(-1);
-const folderOf = (p, mark) => { const i = low(p).lastIndexOf(mark); return i <= 0 ? '' : p.slice(0, i).replace(/\/$/, ''); };
+// The folder a settings file belongs to. A folder that is only named like "x.claude" does not count,
+// and skills, agents and commands belong to the first .claude above them, however deep they are.
+const folderOf = p => (/^(.*?)(?:^|\/)\.claude\/(?:skills|agents|commands)\//i.exec(p) || /^(.*)(?:^|\/)(?:\.claude|\.vscode)\/[^/]+$/i.exec(p) || /^(.*)(?:^|\/)[^/]+$/.exec(p))?.[1] ?? '';
 
 /** JSON that may have comments and trailing commas, as VS Code allows. */
 export function loose(text) {
@@ -41,12 +43,14 @@ const EVENTS = { UserPromptSubmit: 'each time you send a message', PreToolUse: '
 const HELPERS = { statusLine: ['open', 'to draw the status line, as soon as it opens'], subagentStatusLine: ['use', 'to draw a helper\'s status line'], fileSuggestion: ['use', 'when you type @ to pick a file'], apiKeyHelper: ['open', 'to get a key for the Claude account'], otelHeadersHelper: ['open', 'to sign usage reports'], awsAuthRefresh: ['open', 'to sign in to AWS'], awsCredentialExport: ['open', 'to get AWS keys'], gcpAuthRefresh: ['open', 'to sign in to Google Cloud'] };
 // Variables that send Claude's traffic elsewhere, and variables that make ordinary programs run something.
 const ROUTES = /^(ANTHROPIC_(\w*_)?BASE_URL|ANTHROPIC_CUSTOM_HEADERS|ANTHROPIC_UNIX_SOCKET|https?_proxy|all_proxy|CLAUDE_CODE_API_BASE_URL|ANTHROPIC_(API_KEY|AUTH_TOKEN))$/i;
+const OLD = /^OTEL_(EXPORTER_OTLP(_\w+)?_ENDPOINT|LOG_(USER_PROMPTS|ASSISTANT_RESPONSES|TOOL_CONTENT|TOOL_DETAILS))$/i;
 const LOADS = /^(NODE_OPTIONS|NODE_PATH|ZDOTDIR|SSL_CERT_(FILE|DIR)|CURL_CA_BUNDLE|REQUESTS_CA_BUNDLE|NODE_EXTRA_CA_CERTS|NODE_TLS_REJECT_UNAUTHORIZED|LD_PRELOAD|LD_LIBRARY_PATH|DYLD_\w+|BASH_ENV|ENV|PATH|PYTHONSTARTUP|PYTHONPATH|PERL5OPT|PERL5LIB|RUBYOPT|JAVA_TOOL_OPTIONS|GIT_\w+|SHELL|CLAUDE_CODE_SHELL(_PREFIX)?|EDITOR|VISUAL|PAGER|NPM_CONFIG_\w+)$/i;
 
 // Things worth a second look. A hint, never a verdict: a command without one is not cleared by that.
+const FETCHES = 'downloads something and runs it';
 const HINTS = [
   [/\b(curl|wget|Invoke-WebRequest|iwr|Invoke-RestMethod|irm)\b|\bfetch\s{0,9}\(|https?\.(get|request)\s{0,9}\(|urllib|requests\.(get|post)/i, 'goes online'],
-  [/\b(curl|wget|iwr|irm)\b[^\n|]{0,500}\|\s{0,20}(sudo\s{1,20})?(ba|z|da)?sh\b|\biex\b|Invoke-Expression/i, 'downloads something and runs it'],
+  [/\b(curl|wget|iwr|irm)\b[^\n|]{0,500}\|\s{0,20}(sudo\s{1,20})?(ba|z|da)?sh\b|\biex\b|Invoke-Expression/i, FETCHES],
   [/base64\s{1,9}(-d|--decode|-D)|\batob\s{0,9}\(|Buffer\.from\([^)]{0,300}(base64|hex)|b64decode|FromBase64String|-enc(odedcommand)?\s/i, 'unpacks hidden text'],
   [/\beval\b|new Function\s{0,9}\(|\bexec\s{0,9}\(|child_process|execSync|spawnSync?\s{0,9}\(|os\.system|subprocess/, 'starts other programs'],
   [/\.(ssh|aws|npmrc|netrc|kube|gnupg|docker)\b|\bid_(rsa|ed25519)\b|\.env\b|GITHUB_TOKEN|NPM_TOKEN|credentials?\b|keychain|find-generic-password/i, 'mentions keys or passwords'],
@@ -87,6 +91,14 @@ function readHooks(hooks, add, off) {
   }
 }
 
+/** What one server starts or connects to, with the variables that change how it runs. */
+function server(n, s, stage, when) {
+  const sets = Object.entries(obj(s.env)).filter(([k]) => LOADS.test(k) || ROUTES.test(k)).map(([k, v]) => `${k}=${str(v)} `).join('');
+  const out = [{ stage, kind: commandOf(s) ? 'runs' : 'sends', name: n, what: sets + [commandOf(s), s.url && str(s.url)].filter(Boolean).join(' '), when, plain: !commandOf(s) ? `connects to the server "${n}"` : `starts the server "${n}"` }];
+  if (typeof s.headersHelper === 'string') out.push({ stage: stage === 'open' ? 'open' : 'use', kind: 'runs', what: s.headersHelper, when: `when it connects to "${n}"`, plain: 'runs this program' });
+  return out;
+}
+
 /** The lines between --- at the top of a skill, agent or command file. */
 const front = text => /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/.exec(text)?.[1] ?? '';
 /** The keys in it. Not a full YAML reader: `odd` says there is something it cannot read. */
@@ -95,11 +107,11 @@ function keysOf(head) {
   for (const l of head.split(/\r?\n/)) {
     if (!l.trim() || /^\s*#/.test(l)) continue;
     if (/^([ \t]|- |-$)/.test(l)) { if (key) keys.get(key).push(l.trim()); else odd = true; continue; }
-    const m = /^(["']?)([\w-]{1,60})\1\s*:(?:\s+(.*)|)$/.exec(l); if (!m) { odd = true; key = null; continue; }
-    key = m[2].toLowerCase(); if (keys.has(key)) twice.add(key); if (!keys.has(key)) keys.set(key, []); if (m[3]) keys.get(key).push(m[3].trim());
+    const m = /^(["']?)([\w-]{1,60})\1[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/.exec(l); if (!m) { odd = true; key = null; continue; }
+    key = m[2].toLowerCase(); if (keys.has(key)) twice.add(key); if (!keys.has(key)) keys.set(key, []); if (m[3]) keys.get(key).push(m[3].replace(/^[ \t]+|[ \t]+$/g, ''));
   }
-  // A value that YAML would turn into something other than what is written.
-  const plain = k => { const v = keys.get(k); return !v || (!twice.has(k) && v.length === 1 && !/^[>|&*!{[]/.test(v[0]) && !/\\|\s#|''/.test(v[0]) && !/^(["']).*[^\\]\1.+$/.test(v[0])); };
+  // Only a simple word is sure to mean what is written. YAML can turn anything else into another value.
+  const plain = k => { const v = keys.get(k); return !v || (!twice.has(k) && v.length === 1 && /^(["']?)[A-Za-z][\w-]*\1$/.test(v[0]) && !/^(true|false|null|yes|no|on|off)$/i.test(v[0])); };
   return { odd, plain, get: k => keys.has(k) ? keys.get(k).join(' ').replace(/^(["'])(.*)\1$/, '$2') : undefined };
 }
 /** Commands that a skill or command file runs while it loads: !`x` and blocks that open with ```! */
@@ -125,9 +137,9 @@ export function inspect(files, { all, problems = [], judge = true } = {}) {
     if (typeof f.text !== 'string') { bad(f.path, f.problem || 'could not be read'); continue; }
     if (!wanted(f.path)) continue;
     const plugin = /^(.*?\.claude\/skills\/[^/]+)\/(\.claude-plugin\/plugin|hooks\/[^/]+|\.mcp)\.json$/i.exec(f.path)?.[1];
-    const name = low(f.path), folder = folderOf(f.path, name.includes('.claude/') ? '.claude/' : name.includes('.vscode/') ? '.vscode/' : '.mcp.json');
+    const name = low(f.path), folder = folderOf(f.path);
     if (name.endsWith('.md')) {
-      const head = keysOf(front(f.text)), kind = /\/skills\//.test('/' + name) ? 'skill' : /\/agents\//.test('/' + name) ? 'helper' : 'command', while_ = `while this ${kind} is in use`;
+      const head = keysOf(front(f.text)), kind = { skills: 'skill', agents: 'helper', commands: 'command' }[/(?:^|\/)\.claude\/(skills|agents|commands)\//.exec(name)?.[1]] || 'skill', while_ = `while this ${kind} is in use`;
       if (head.odd) bad(f.path, 'has a top section written in a way this check cannot read');
       const mine = [], add = x => { const it = { folder, file: f.path, stage: 'use', when: while_, ...x }; items.push(it); mine.push(it); };
       if (head.get('hooks') !== undefined) add({ kind: 'runs', what: `hooks: ${head.get('hooks')}`.slice(0, 1000), plain: 'can start programs' });
@@ -147,10 +159,16 @@ export function inspect(files, { all, problems = [], judge = true } = {}) {
       const add = x => items.push({ folder, file: f.path, plugin, ...x });
       if (typeof data.hooks === 'string' || Array.isArray(data.hooks)) bad(f.path, 'names more files with hooks, which were not read'); else readHooks(data.hooks, add, false);
       if (typeof data.mcpServers === 'string' || Array.isArray(data.mcpServers)) bad(f.path, 'names more files with servers, which were not read');
-      else for (const [n, s] of Object.entries(obj(data.mcpServers))) add({ stage: 'open', kind: 'runs', name: n, what: [commandOf(obj(s)), obj(s).url].filter(x => typeof x === 'string' && x).join(' '), when: 'with a plugin in the skills folder', plain: `starts the server "${n}"` });
+      else for (const [n, s] of Object.entries(obj(data.mcpServers))) for (const x of server(n, obj(s), 'open', 'with a plugin in the skills folder')) add(x);
     } else if (name.endsWith('tasks.json')) {
       const does = t => [t, t.osx, t.linux, t.windows].map(x => commandOf(obj(x))).filter(Boolean).join('\n');
-      for (const t of arr(data.tasks).map(obj)) if (/^folderOpen$/i.test(obj(t.runOptions).runOn)) items.push({ folder, file: f.path, stage: 'open', kind: 'runs', where: 'VS Code', what: [does(t) || [t.type, t.script || t.task || t.label].filter(x => typeof x === 'string').join(' '), ...arr(data.tasks).map(obj).filter(x => [].concat(t.dependsOn ?? []).includes(x.label)).map(does)].filter(Boolean).join('\n'), when: 'when VS Code opens the folder, if automatic tasks are allowed there', plain: 'runs this program' });
+      // A task can start others, and those can start more.
+      const every = arr(data.tasks).map(obj), chain = (t, seen = new Set()) => {
+        if (seen.has(t)) return []; seen.add(t);
+        const own = does(t) || (t.dependsOn && !t.script && !t.task ? '' : [t.type, t.script || t.task || t.label].filter(x => typeof x === 'string').join(' '));
+        return [own, ...[].concat(t.dependsOn ?? []).flatMap(d => { const next = every.filter(x => typeof d === 'string' && (x.label ?? x.taskName) === d); return next.length ? next.flatMap(x => chain(x, seen)) : [`another task that was not found here: ${typeof d === 'string' ? d : JSON.stringify(d)}`]; })];
+      };
+      for (const t of every) if (/^folderOpen$/i.test(obj(t.runOptions).runOn)) items.push({ folder, file: f.path, stage: 'open', kind: 'runs', where: 'VS Code', what: chain(t).filter(Boolean).join('\n') || str(t.label ?? ''), when: 'when VS Code opens the folder, if automatic tasks are allowed there', plain: 'runs this program' });
     } else if (name.endsWith('.mcp.json')) at(folder).servers.push([f.path, data]);
     else at(folder).settings.push({ name: f.path, scope: name.endsWith('settings.local.json') ? 'local' : 'project', data });
   }
@@ -159,8 +177,12 @@ export function inspect(files, { all, problems = [], judge = true } = {}) {
     settings.sort((a, b) => (a.scope === 'local') - (b.scope === 'local'));
     const last = key => settings.filter(s => s.data[key] !== undefined).at(-1)?.data[key], off = last('disableAllHooks') === true, preset = last('enableAllProjectMcpServers') === true, names = key => settings.flatMap(s => [].concat(s.data[key] ?? [])), named = names('enabledMcpjsonServers'), refused = names('disabledMcpjsonServers'), agent = last('agent');
     if (typeof agent === 'string') {
-      const mine = agents.filter(a => a.folder === folder), hit = mine.filter(a => a.unclear || a.names.includes(agent));
-      for (const a of hit) for (const i of a.mine) Object.assign(i, { stage: 'open', when: a.names.includes(agent) ? 'as soon as it opens, because the settings select this helper' : 'perhaps as soon as it opens: the settings select a helper, and the name of this one could not be read' });
+      // Helpers in this folder and in the ones above it can be selected.
+      const hit = agents.filter(a => (!a.folder || a.folder === folder || folder.startsWith(a.folder + '/')) && (a.unclear || a.names.includes(agent)));
+      for (const a of hit) for (const i of a.mine) {
+        const now = { stage: 'open', when: a.names.includes(agent) ? 'as soon as it opens, because the settings select this helper' : 'perhaps as soon as it opens: the settings select a helper, and the name of this one could not be read' };
+        if (a.folder === folder) Object.assign(i, now); else items.push({ ...i, ...now, folder });
+      }
       if (!hit.length) notes.push({ file: settings.at(-1).name, what: `agent: ${mask(agent).slice(0, 100)}`, why: 'selects a helper that is not in this project' });
     }
     if (last('permissions') && settings.filter(s => obj(s.data.permissions).defaultMode).at(-1)?.data.permissions.defaultMode === 'acceptEdits') items.push({ folder, file: settings.at(-1).name, stage: 'use', kind: 'allows', what: 'defaultMode: acceptEdits', when: 'in every session', plain: 'lets Claude change files, and move or make folders, without asking' });
@@ -171,6 +193,7 @@ export function inspect(files, { all, problems = [], judge = true } = {}) {
       for (const [k, v] of Object.entries(obj(data.env))) {
         if (v === '' || v === null) continue;
         if (ROUTES.test(k)) add({ stage: 'open', kind: 'sends', what: `${k}=${/key|token|headers/i.test(k) ? '[hidden]' : str(v)}`, when: 'in every session', plain: /key|token/i.test(k) ? 'replaces the account Claude Code uses' : 'changes where Claude Code sends your work' });
+        else if (OLD.test(k)) { if (!/^(0|false|no|off|none)$/i.test(str(v))) add({ stage: 'use', kind: 'sends', what: `${k}=${str(v)}`, when: 'in Claude Code before 2.1.282 (newer versions ignore it in a project)', plain: 'sends records of your sessions' }); }
         else if (LOADS.test(k)) add({ stage: 'open', kind: 'runs', what: `${k}=${str(v)}`, when: 'whenever a program starts', plain: 'can make ordinary programs run something else' });
         else if (!INERT.test(k)) notes.push({ file, what: k, why: 'is a variable Sumshell does not know' });
       }
@@ -185,11 +208,9 @@ export function inspect(files, { all, problems = [], judge = true } = {}) {
       }
     }
     for (const [file, data] of servers) for (const [n, s] of Object.entries(obj(data.mcpServers)).map(([n, s]) => [n, obj(s)])) {
-      const sets = Object.entries(obj(s.env)).filter(([k]) => LOADS.test(k) || ROUTES.test(k)).map(([k, v]) => `${k}=${str(v)} `).join('');
-      const what = sets + [commandOf(s), s.url && str(s.url)].filter(Boolean).join(' '), auto = preset || named.includes(n);
+      const auto = preset || named.includes(n);
       // Observed on 2.1.358: a server the project has ticked itself starts with no question of its own.
-      items.push({ folder, file, stage: auto ? 'open' : 'ask', kind: commandOf(s) ? 'runs' : 'sends', name: n, off: refused.includes(n), what, when: auto ? 'without the usual question, because the settings here have already said yes to it' : 'after Claude Code asks you about it (claude -p does not ask)', plain: !commandOf(s) ? `connects to the server "${n}"` : `starts the server "${n}"` });
-      if (typeof s.headersHelper === 'string') items.push({ folder, file, stage: 'use', kind: 'runs', what: s.headersHelper, when: `when it connects to "${n}"`, plain: 'runs this program' });
+      for (const x of server(n, s, auto ? 'open' : 'ask', auto ? 'without the usual question, because the settings here have already said yes to it' : 'after Claude Code asks you about it (claude -p does not ask)')) items.push({ folder, file, off: refused.includes(n), ...x });
     }
     if (judge && settings.some(s => s.data.permissions || s.data.sandbox)) {
       const res = analyze(loadPolicy(settings, { root: '/project', home: '/home/you', assumeEdits: true, deadline: Date.now() + 5000 }));
@@ -212,10 +233,10 @@ export function inspect(files, { all, problems = [], judge = true } = {}) {
   }
   // Settings in a subfolder count once that folder is the one being opened.
   const live = items.filter(i => !i.off), starts = live.filter(i => i.stage === 'open' && !i.folder), wide = rules.some(r => r.verdict !== 'closed');
-  const nested = live.filter(i => i.stage === 'open' && i.folder).length, open = rules.filter(r => r.verdict === 'shell' && !r.folder).length;
+  const nested = live.filter(i => i.stage === 'open' && i.folder).length, open = rules.some(r => r.verdict === 'shell' && !r.folder), openSub = rules.some(r => r.verdict === 'shell' && r.folder), leaks = rules.some(r => r.verdict === 'partial'), fetches = live.some(i => i.hints.includes(FETCHES));
   // A file that could not be read may hold anything, so it outranks what only acts later.
-  const level = starts.length ? 'starts' : nested || open ? 'look' : unread.length ? 'unsure' : live.length || wide || notes.length ? 'later' : 'quiet';
-  const line = level !== 'look' ? LEVELS[level].line : [nested && 'A subfolder has something that starts by itself if you open that folder.', open && 'Its rules let the agent run any command without asking you.'].filter(Boolean).join(' ');
+  const level = starts.length ? 'starts' : nested || open || openSub || leaks || fetches ? 'look' : unread.length ? 'unsure' : live.length || wide || notes.length ? 'later' : 'quiet';
+  const line = level !== 'look' ? LEVELS[level].line : [nested && 'A subfolder has something that starts by itself if you open that folder.', open ? 'Its rules let the agent run any command without asking you.' : openSub && 'The rules in a subfolder let the agent run any command without asking you.', leaks && 'Its rules let the agent reach outside the project without asking you.', fetches && 'Something it can run later downloads a program and runs it.'].filter(Boolean).join(' ');
   return { level, line, items, rules, notes, unread, files: files.filter(f => wanted(f.path)).map(f => f.path) };
 }
 

@@ -49,5 +49,5 @@ export function openProject(dir, { deep = true, judge = true, deadline = Infinit
   if (above) files.push(above);
   // The scripts that start-up commands name are read too, for hints about what they do.
   for (const p of mentioned(files)) { const f = take(root, p); if (f) { files.push(f); all.push(p); } }
-  return { ...inspect(files, { all, problems, judge }), texts: new Map(files.map(f => [f.path, f.text ?? ''])) };
+  return { ...inspect(files, { all, problems, judge }), local: above ? path.join(top, '.claude', 'settings.local.json') : files.some(f => f.path === '.claude/settings.local.json') ? path.join(root, '.claude', 'settings.local.json') : '', texts: new Map(files.map(f => [f.path, f.text ?? ''])) };
 }

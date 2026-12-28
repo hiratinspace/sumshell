@@ -29,23 +29,28 @@ const SHAPES = [
 ];
 const LONG = 20000;
 
-/** Where the secrets are: [[from, to]], in order and without overlaps. */
-export function secretsIn(text) {
+/**
+ * Where the secrets are: [[from, to]], in order and without overlaps.
+ * strict: leave out what could be part of a command. In `"PASSWORD=" ; x ""` the text between the quotes is not a password.
+ */
+export function secretsIn(text, { strict = false } = {}) {
   const t = String(text).slice(0, LONG), found = [];
   for (const [re, fits] of SHAPES) for (const m of t.matchAll(re)) {
     // Something that runs is never hidden as if it were only a password.
-    if (EMPTY.test(m[2]) || /\$[({]|`/.test(m[2]) || !fits(m[2])) continue;
-    const from = m.index + m[1].length; found.push([from, from + m[2].length]);
+    let v = m[2]; if (EMPTY.test(v) || /\$[({]|`/.test(v) || !fits(v)) continue;
+    if (strict) { if (/^["']/.test(v)) { if (/[\s;|&<>()]/.test(v)) continue; } else v = v.split(/[;|&<>()]/)[0]; if (v.length < 3) continue; }
+    const from = m.index + m[1].length; found.push([from, from + v.length]);
   }
   found.sort((a, b) => a[0] - b[0]);
   return found.reduce((out, [a, b]) => { const last = out.at(-1); if (last && a <= last[1]) last[1] = Math.max(last[1], b); else out.push([a, b]); return out; }, []);
 }
 
 /** The text with every secret replaced. Safe to print. What is too long to look through is cut off, and says so.
+ * strict: false hides more, for a person's own rules, where nobody is trying to hide a command.
  * stars: keep every *, so that a rule still covers what it covered. */
-export function mask(text, { stars = false } = {}) {
+export function mask(text, { stars = false, strict = true } = {}) {
   const all = String(text), t = all.slice(0, LONG); let out = '', at = 0;
-  for (const [a, b] of secretsIn(t)) { out += t.slice(at, a) + (stars ? t.slice(a, b).replace(/[^*]+/g, '[hidden]') : '[hidden]'); at = b; }
+  for (const [a, b] of secretsIn(t, { strict })) { out += t.slice(at, a) + (stars ? t.slice(a, b).replace(/[^*]+/g, '[hidden]') : '[hidden]'); at = b; }
   return out + t.slice(at) + (all.length > LONG ? ` ... (${all.length - LONG} more characters, not shown)` : '');
 }
 

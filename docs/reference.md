@@ -143,7 +143,7 @@ The commands are listed in the [README](../README.md#command-line). `sumshell --
 | 1 | At or above `--fail-on` (default `shell`; `check` fails on anything but "Holds") |
 | 2 | A problem with the input |
 
-- `preview` exits 1 when something starts by itself or the rules allow any command, 2 when that could not be ruled out because a file could not be read, and 0 otherwise. 0 does not mean safe.
+- `preview` exits 1 when something starts by itself or the rules let the agent run any command or reach outside the project, or something it can run later downloads a program and runs it. 2 when that could not be ruled out because a file could not be read, and 0 otherwise. 0 does not mean safe.
 - `clean` exits 1 when it finds something and has not repaired it.
 - The plain check names programs that a project starts by itself. They fail it only with `--fail-on check`.
 - `diff` exits 1 on any of the changes listed under [pull request action](#pull-request-action), and `--fail-on` there only adds a bar for the verdict.
