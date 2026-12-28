@@ -42,7 +42,7 @@ The job, as someone might type it:
 | Choose changed files in the content folder to be saved | Show past saves (`git log`), because it can also write text into any file |
 | Save the chosen changes with a short note | |
 
-This is one of three examples on the website, shortened here. Claude wrote the drafts and explanations, which are saved in [contest/saved.json](contest/saved.json). In two of the three, Claude's own draft would have let the helper do anything on the computer.
+This is one of three examples on the website, shortened here. Claude wrote the drafts and explanations, which are saved in [slip/saved.json](slip/saved.json). In two of the three, Claude's own draft would have let the helper do anything on the computer.
 
 ## How it works
 
@@ -72,7 +72,7 @@ The skill drafts, checks and saves the slip inside Claude Code. It needs Node. I
 /plugin install permission-slip@sumshell
 ```
 
-Then start a new session in your project and say: "Write a permission slip for this project." If you do not know what to ask for, it suggests jobs that fit the project. The skill reads your project's settings to check them, and asks you before it saves. Its instructions are in [SKILL.md](contest/skill/permission-slip/SKILL.md).
+Then start a new session in your project and say: "Write a permission slip for this project." If you do not know what to ask for, it suggests jobs that fit the project. The skill reads your project's settings to check them, and asks you before it saves. Its instructions are in [SKILL.md](slip/skill/permission-slip/SKILL.md).
 
 Without the plugin: download [permission-slip.zip](https://sumshell-ask-first.vercel.app/permission-slip.zip) and unzip it into the `.claude/skills` folder in your home folder.
 
@@ -184,9 +184,9 @@ What Sumshell cannot tell you:
 
 | Path | Purpose |
 | --- | --- |
-| `contest/` | Permission slip: the page, its prompts and the saved examples |
-| `contest/web/` | The standalone website: a page, and a small server that asks Claude |
-| `contest/skill/` | The skill, with the same checker as a command |
+| `slip/` | Permission slip: the page, its prompts and the saved examples |
+| `slip/web/` | The website: a page, and a small server that asks Claude |
+| `slip/skill/` | The skill, with the same checker as a command |
 | `src/` | Sumshell, the checker ([file by file](docs/reference.md#source-files)) |
 | `bin/sumshell.js` | The command line tool |
 | `hooks/`, `skills/` | The Claude Code plugin: its warnings and its two commands |
@@ -205,7 +205,7 @@ npm test
 | `npm test` | Runs the unit tests |
 | `npm run conformance` | Compares Sumshell's decisions with the Claude Code installed on your machine. It uses no tokens |
 | `npm run site` | Builds `site/index.html` from `site/template.html`, with the same engine inside |
-| `node contest/build.js` | Builds the permission slip pages and the skill's checker from one source |
+| `npm run slip` | Builds the permission slip page and the skill's checker from one source |
 
 Run the conformance check after a Claude Code update. A disagreement means the matcher needs a change. See [how the matcher is checked](docs/reference.md#how-the-matcher-is-checked).
 

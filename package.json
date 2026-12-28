@@ -24,6 +24,7 @@
     "test": "node --test",
     "conformance": "node scripts/conformance.js",
     "site": "node scripts/build-site.js",
+    "slip": "node slip/build.js",
     "survey": "node scripts/survey.js"
   },
   "keywords": [
