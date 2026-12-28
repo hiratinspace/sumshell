@@ -21,12 +21,12 @@
   "files": [
    {
     "path": ".claude/settings.json",
-    "text": "{\"permissions\":{\"allow\":[\"Bash(git status)\",\"Bash(ls)\"],\"deny\":[\"Read(.env)\"]}}"
+    "text": "{\"permissions\": {\"allow\": [\"Bash(npm test)\"], \"deny\": [\"Read(.env)\"]}, \"hooks\": {\"PostToolUse\": [{\"matcher\": \"Edit|Write\", \"hooks\": [{\"type\": \"command\", \"command\": \"npx prettier --write src\"}]}]}}"
    }
   ]
  },
  {
-  "name": "One that is broken",
+  "name": "One with a broken file",
   "files": [
    {
     "path": ".claude/settings.json",

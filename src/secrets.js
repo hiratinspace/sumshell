@@ -1,43 +1,52 @@
 // Finds passwords and keys written out in a rule or a command, so they can be
 // pointed out without being repeated. It goes by shape, so it can miss some.
 
-// A placeholder, a variable or a wildcard is not a secret.
-const EMPTY = /^(["']?)(\$|<|\{\{|%|\*|\.{3}|x{3,}|-|(your|my|the|some|example|changeme|placeholder|redacted|dummy|token|password|secret|true|false|null|none|undefined)\b[\w-]*\1$)/i;
-const NAME = '[A-Za-z0-9_-]*(?:passw(?:or)?d|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credentials?|PGPASSWORD|MYSQL_PWD)';
-const VALUE = `(?:"[^"\\n]{4,}"|'[^'\\n]{4,}'|[^\\s"'&|;)]{4,})`;
-// Each pattern has one group for what comes before the secret and one for the secret.
+// A placeholder, a variable, a wildcard, a path, a number or the word before the secret is not a secret.
+const EMPTY = /^["']?(\$|<|\{\{|%|\*|\.{0,2}\/|~|\.{3}|x{3,}|-|\w+=|\d{1,8}["']?$|(your|my|the|some|an?)[-_ ]?(own[-_ ]?)?(password|token|secret|(api[-_ ]?)?key)|(example|changeme|placeholder|redacted|dummy|token|password|secret|bearer|basic|digest|true|false|null|none|undefined|on|off|yes|no|enabled|disabled)["']?$)/i;
+// Names that only ever hold a password, and names that also hold ordinary words.
+const SURE = '(?:passw(?:or)?d|passphrase|PGPASSWORD|MYSQL_PWD|SSHPASS|(?:[A-Za-z0-9]{0,30}[_-])?pass)', MAYBE = '(?:secret|token|key|credentials?)';
+const VALUE = `(?:"[^"\\n]{4,500}"|'[^'\\n]{4,500}'|[^\\s"'&|;)]{4,500})`;
+const odd = v => { const w = v.replace(/^["']|["']$/g, ''); return w.length >= 8 && !/[.](pem|key|txt|json|crt|env)$/i.test(w) && (/\d/.test(w) && /[a-z]/i.test(w) || w.length >= 24); };
+const always = () => true;
+// Each pattern has one group for what comes before the secret and one for the secret, and a test for the value.
 const SHAPES = [
   // Keys that say what they are.
-  /()(\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}|sk_(?:live|test)_[A-Za-z0-9]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[abeoprs]-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|npm_[A-Za-z0-9]{30,}|hf_[A-Za-z0-9]{25,}|dop_v1_[a-f0-9]{40,}|SG\.[\w-]{16,}\.[\w-]{16,}|eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{5,}))/g,
-  /((?:authorization|proxy-authorization)\s*[:=]\s*(?:bearer|basic|token|digest)?\s*)([^\s"',;]{6,})/gi,
-  /((?:x-)?(?:api|auth|access|private|secret)-?(?:key|token)\s*:\s*)([^\s"',;]{6,})/gi,
-  new RegExp(`((?:^|[\\s"'(;&|?])${NAME}=)(${VALUE})`, 'gi'),
-  new RegExp(`(--?(?:[a-z-]*(?:password|passphrase|secret|token|api-?key|access-?key))(?:=|\\s+))(${VALUE})`, 'gi'),
+  [/()(\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,200}|sk_(?:live|test)_[A-Za-z0-9]{10,200}|gh[pousr]_[A-Za-z0-9]{20,200}|github_pat_[A-Za-z0-9_]{20,200}|glpat-[A-Za-z0-9_-]{16,200}|xox[abeoprs]-[A-Za-z0-9-]{10,200}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,200}|npm_[A-Za-z0-9]{30,200}|hf_[A-Za-z0-9]{25,200}|dop_v1_[a-f0-9]{40,200}|SG\.[\w-]{16,100}\.[\w-]{16,100}|eyJ[\w-]{10,2000}\.eyJ[\w-]{10,2000}\.[\w-]{5,2000}))/g, always],
+  [/(hooks\.slack\.com\/services\/)([\w/]{20,200})/g, always],
+  [/((?:authorization|proxy-authorization)\s{0,9}[:=]\s{0,9}(?:(?:bearer|basic|token|digest)\s{1,9})?)([^\s"',;]{6,2000})/gi, always],
+  [/((?:api|auth|access|private|secret)-?(?:key|token)\s{0,9}:\s{0,9})([^\s"',;]{6,500})/gi, odd],
+  [new RegExp(`((?:^|[\\s"'(;&|?])(?:[A-Za-z0-9_-]{0,40}[_-])?${SURE}=)(${VALUE})`, 'gi'), always],
+  [new RegExp(`((?:^|[\\s"'(;&|?])(?:[A-Za-z0-9_-]{0,40}[_-])?(?:api)?${MAYBE}=)(${VALUE})`, 'gi'), odd],
+  [new RegExp(`((?<![\\w-])--?(?!no-)(?:[a-z]{1,15}-){0,3}(?:password|passphrase|passwd)(?:=|\\s{1,9}))(${VALUE})`, 'gi'), always],
+  [new RegExp(`((?<![\\w-])--?(?!no-)(?:[a-z]{1,15}-){0,3}(?:secret|token|api-?key|access-?key)(?:=|\\s{1,9}))(${VALUE})`, 'gi'), odd],
   // user:password in a web address, and curl -u user:password.
-  /(\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@"']{0,80}:)([^\s/@"']{3,})(?=@)/gi,
-  /(\bcurl\b[^\n]*?\s(?:-u|--user)[= ]?["']?[^\s:"']{1,80}:)([^\s"']{3,})/g,
-  /(\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n]*?\s-p)([^\s"')]{4,})/g,
-  /(\bsshpass\s+-p\s*)([^\s)]{3,})/g,
+  [/(\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@"']{0,80}:)([^\s/"']{3,200})(?=@)/gi, always],
+  [/(\bcurl\b[^\n]{0,300}?\s(?:-u|--user)[= ]?["']?[^\s:"']{1,80}:)([^\s"')]{3,200})/g, always],
+  [/(\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n]{0,300}?\s-p)([^\s"')]{4,200})/g, always],
+  [/(\bdocker\s{1,9}login\b[^\n]{0,300}?\s-p\s{1,9})([^\s"')]{3,200})/g, always],
+  [/(\bredis-cli\b[^\n]{0,300}?\s-a\s{1,9})([^\s"')]{3,200})/g, always],
+  [/(\bsshpass\s{1,9}-p\s{0,9})([^\s)]{3,200})/g, always],
 ];
+const LONG = 20000;
 
 /** Where the secrets are: [[from, to]], in order and without overlaps. */
 export function secretsIn(text) {
-  const t = String(text), found = [];
-  if (t.length > 20000) return found;
-  for (const re of SHAPES) for (const m of t.matchAll(re)) {
-    if (EMPTY.test(m[2])) continue;
+  const t = String(text).slice(0, LONG), found = [];
+  for (const [re, fits] of SHAPES) for (const m of t.matchAll(re)) {
+    // Something that runs is never hidden as if it were only a password.
+    if (EMPTY.test(m[2]) || /\$[({]|`/.test(m[2]) || !fits(m[2])) continue;
     const from = m.index + m[1].length; found.push([from, from + m[2].length]);
   }
   found.sort((a, b) => a[0] - b[0]);
   return found.reduce((out, [a, b]) => { const last = out.at(-1); if (last && a <= last[1]) last[1] = Math.max(last[1], b); else out.push([a, b]); return out; }, []);
 }
 
-export const HIDDEN_SECRET = '[hidden]';
-/** The text with every secret replaced. Safe to print. */
-export function mask(text) {
-  const t = String(text); let out = '', at = 0;
-  for (const [a, b] of secretsIn(t)) { out += t.slice(at, a) + HIDDEN_SECRET; at = b; }
-  return out + t.slice(at);
+/** The text with every secret replaced. Safe to print. What is too long to look through is cut off, and says so.
+ * stars: keep every *, so that a rule still covers what it covered. */
+export function mask(text, { stars = false } = {}) {
+  const all = String(text), t = all.slice(0, LONG); let out = '', at = 0;
+  for (const [a, b] of secretsIn(t)) { out += t.slice(at, a) + (stars ? t.slice(a, b).replace(/[^*]+/g, '[hidden]') : '[hidden]'); at = b; }
+  return out + t.slice(at) + (all.length > LONG ? ` ... (${all.length - LONG} more characters, not shown)` : '');
 }
 
 /** Characters that cannot be seen, or that change how the text around them is shown. */

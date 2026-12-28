@@ -1,11 +1,12 @@
 # Sumshell reference
 
-Details of the checker behind [Permission slip](../README.md). For what it cannot tell you, read the [limits](../README.md#limits) first.
+Details of [Sumshell](../README.md). For what it cannot tell you, read the [limits](../README.md#limits) first.
 
 - [Why one harmless rule can be enough](#why-one-harmless-rule-can-be-enough)
 - [Verdicts](#verdicts)
 - [How the survey was done](#how-the-survey-was-done)
 - [Claude Code plugin](#claude-code-plugin)
+- [Clean](#clean)
 - [Tighten](#tighten)
 - [Pull request action](#pull-request-action)
 - [Command line options and exit codes](#command-line-options-and-exit-codes)
@@ -42,17 +43,36 @@ The script is [scripts/survey.js](../scripts/survey.js) and the totals are in [t
 
 ## Claude Code plugin
 
-Install commands are in the [quick start](../README.md#as-a-plugin-that-warns-you).
+Install commands are in the [README](../README.md#a-plugin-that-warns-you).
 
-**The warning before a rule is saved.** Claude Code asks about `npx --version` and offers to save `npx *`. The first time a saved rule would open a route, the dialog explains it and offers only yes or no. The next time you get the usual choices, and it stays quiet about that rule in this project for 30 days. This warning works in the terminal only.
+**The warning before a rule is saved.** Claude Code asks about `npx --version` and offers to save `npx *`. The first time a saved rule would open a route, the dialog explains it and offers only yes or no. The next time you get the usual choices, and it stays quiet about that rule in this project for 30 days. It explains at most two prompts a day in a project. A rule you save anyway is still reported at the end of the turn. This warning works in the terminal only.
+
+**Start-up programs.** It keeps fingerprints of what a project's shared files start: hooks, helpers, servers, folder tasks and the scripts they name. After a command that brings files in (`git pull`, `git switch`, `gh pr checkout` and similar) and at each session start it compares, and says what is new, once. After `git clone` or `gh repo clone` it looks at the new folder. Files that arrive another way are noticed at the next session start.
 
 **Settings files.** The plugin also counts a personal settings file that was committed with the repository, and says so when a settings file is broken instead of going quiet.
 
 **What it does not do.** The warnings never approve, deny or edit anything. The plugin sends nothing anywhere and stays out of unattended runs. `/sumshell:check` and `/sumshell:tighten` change settings only after you agree.
 
-**What it records.** It keeps a small record in its own data folder: what it has already told you, and your permission and sandbox settings (nothing else from those files, so no tokens from `env`). A token written inside a rule would be in that record, so do not put one there.
+**What it records.** It keeps a small record in its own data folder: what it has already told you, and your permission and sandbox settings (nothing else from those files, so no tokens from `env`). A password it recognises inside a rule is hidden in that record. One it does not recognise would be kept, so do not put one there.
 
 **What it cannot see.** It cannot see rules given with `--allowedTools` or `--settings`, so with those it may ask once about a command that would have run. It does not explain prompts when your lists are very long (over about 60 KB). The other two warnings still work up to 300 KB.
+
+## Clean
+
+`sumshell clean` reports a block rule only when the way it is written is known to block nothing. The first form in each row was tried on Claude Code 2.1.358 with a made-up file, and the file could still be read. Mixed forms, such as several quoted paths in one rule, follow from these and were not tried one by one:
+
+| Written | Why it blocks nothing | Works |
+| --- | --- | --- |
+| `Read(/Users/me/x)` | One slash means the project folder, or `~/.claude` in your own settings | `Read(//Users/me/x)` |
+| `Read($HOME/x)` | Variables are not filled in | `Read(~/x)` |
+| `Read("x")` | The quotes count as part of the name | `Read(x)` |
+| `Read(x, y)` | Commas do not separate paths | Two rules |
+| `Read( x)` | The space counts as part of the name | `Read(x)` |
+| `Grep(x)` | Only `Read` and `Edit` rules are checked against a path. The documentation says the same of `Glob`, `Write`, `NotebookEdit` and `MultiEdit`, which were not tried | `Read(x)` or `Edit(x)` |
+
+`clean --write` puts the working form in the same list and takes out rules with a password in them. The backup under `~/.claude/sumshell/backups` still holds the password, so delete it when you are happy with the change. To undo, copy the backup over the settings file.
+
+A path with one slash is reported only when it is plainly meant as a full path, such as `/Users/...` or `/etc`, and there is no folder of that name in the project. A block or ask rule with a password in it is left in place, because taking it out would remove a protection.
 
 ## Tighten
 
@@ -123,6 +143,9 @@ The commands are listed in the [README](../README.md#command-line). `sumshell --
 | 1 | At or above `--fail-on` (default `shell`; `check` fails on anything but "Holds") |
 | 2 | A problem with the input |
 
+- `preview` exits 1 when something starts by itself or the rules allow any command, 2 when that could not be ruled out because a file could not be read, and 0 otherwise. 0 does not mean safe.
+- `clean` exits 1 when it finds something and has not repaired it.
+- The plain check names programs that a project starts by itself. They fail it only with `--fail-on check`.
 - `diff` exits 1 on any of the changes listed under [pull request action](#pull-request-action), and `--fail-on` there only adds a bar for the verdict.
 - `all` exits 2 when a file cannot be read.
 - A list too long to check completely, or one that takes more than a minute, exits 2.
@@ -142,6 +165,9 @@ Run it after a Claude Code update. A disagreement means the matcher needs a chan
 | `src/analyze.js` | Routes, verdicts, fixes, what-if |
 | `src/sources.js` | Finding and reading settings files |
 | `src/edit.js` | Changing one list in a settings file and nothing else |
+| `src/project.js` | What a project's files would start, connect to or allow. Also runs in the web page |
+| `src/open.js` | Reading those files from a folder without following links |
+| `src/tidy.js`, `src/secrets.js` | Block rules that block nothing, and passwords in text |
 | `src/tighten.js` | Learning narrow rules and replaying the past |
 | `src/report.js` | Notes and summaries for pull requests |
 | `hooks/guard.js` | The Claude Code plugin's warnings |

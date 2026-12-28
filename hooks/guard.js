@@ -20,7 +20,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { compare, GOALS, VERDICTS, PROGRAMS, INERT } from '../src/analyze.js';
 import { HIDDEN } from '../src/report.js';
-import { mask } from '../src/secrets.js';
+import { mask, secretsIn } from '../src/secrets.js';
 import { loadPolicy, decideBash, splitShell, unwrap } from '../src/policy.js';
 import { sourcesFor, readSettings, configDir, pretty, git } from '../src/sources.js';
 import { openProject } from '../src/open.js';
@@ -104,8 +104,10 @@ const MARKED = [...PROGRAMS.filter(k => k !== 'hooks'), 'enabledMcpjsonServers',
 const RULES = ['allow', 'ask', 'deny', 'defaultMode', 'additionalDirectories', 'blockReadsOutsideWorkingDirectories', 'blockWritesOutsideWorkingDirectories', 'denyInsteadOfPrompting', 'disableBypassPermissionsMode', 'disableAutoMode'];
 const pick = (o, keys) => o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]])) : undefined;
 const marks = o => o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) && !v.length ? [] : [hash(v ?? null)]])) : undefined;
+// A password inside a rule is not kept either, but its wildcards are, since they decide what it allows.
+const tame = p => p && Object.fromEntries(Object.entries(p).map(([k, v]) => [k, ['allow', 'ask', 'deny'].includes(k) && Array.isArray(v) ? v.map(r => typeof r === 'string' && secretsIn(r).length ? mask(r, { stars: true }) : r) : v]));
 const slim = d => ({
-  permissions: pick(d.permissions, RULES), sandbox: d.sandbox, ...pick(d, PLAIN),
+  permissions: tame(pick(d.permissions, RULES)), sandbox: d.sandbox, ...pick(d, PLAIN),
   ...Object.fromEntries(MARKED.filter(k => d[k] !== undefined && d[k] !== null && d[k] !== false).map(k => [k, hash(d[k])])),
   ...(d.hooks && { hooks: marks(d.hooks) }),
   // Not even the names of variables are kept, since a name can say what a secret is for.
@@ -196,47 +198,62 @@ export function guard(input) {
   return note + (said ? ' ' + said.replace(/^Sumshell: /, '').replace(/^t/, 'T') : '');
 }
 // Commands that can bring in files somebody else wrote.
-const BRINGS = /\b(git\b[^\n]*\b(pull|merge|checkout|switch|rebase|reset|clone|stash|submodule|worktree|cherry-pick|am|apply)|gh\b[^\n]*\b(clone|checkout))\b/;
+const BRINGS = /\b(git\b[^\n]*\b(pull|merge|checkout|switch|rebase|reset|clone|stash|submodule|worktree|cherry-pick|am|apply)|gh\b[^\n]*\b(clone|checkout|sync))\b/;
 
 /** What the project's shared files would start. Personal files that are not in git are the user's own. */
 function shared(dir, personal) {
-  const r = openProject(dir, { deep: false, judge: false });
-  const items = r.items.filter(i => !(personal && /settings\.local\.json$/i.test(i.file)) && i.kind !== 'allows');
+  const r = openProject(dir, { deep: false, judge: false, deadline: Date.now() + 2500 });
+  const items = r.items.filter(i => !i.folder && !(personal && /settings\.local\.json$/i.test(i.file)) && i.kind !== 'allows');
   // The text of a script that runs on opening counts too: the same line can start something else tomorrow.
   const marks = items.map(i => hash(nameOf(i))), scripts = Object.fromEntries(items.filter(i => i.stage === 'open' && !i.off).flatMap(i => i.files).map(p => [hash(p), hash(r.texts.get(p) ?? '')]));
-  return { items, marks, scripts };
+  // A broken settings file is reported by the check of the rules.
+  const unread = r.unread.filter(x => !/settings(\.local)?\.json$/i.test(x.file) || /link|too long/.test(x.why));
+  return { items, unread, marks: [...marks, ...unread.map(x => hash(['unread', x.file, x.why]))], scripts };
 }
-const tell = items => list([...items.slice(0, 3).map(i => `${i.plain}: ${clean(i.what)}${i.hints.length ? ` (it ${i.hints.slice(0, 2).join(' and ')})` : ''}, ${i.when}`), ...(items.length > 3 ? [`${items.length - 3} more`] : [])]);
+const tell = items => list([...items.slice(0, 3).map(i => `${clean(i.plain)}: ${clean(i.what)}${i.hints.length ? ` (it ${i.hints.slice(0, 2).join(' and ')})` : ''}, ${clean(i.when)}`), ...(items.length > 3 ? [`${items.length - 3} more`] : [])]);
 
-/** What this project has gained since the last look, in words, or ''. Remembers the present state. */
-function gained(dir, place, personal, first) {
-  let now; try { now = shared(dir, personal); } catch { return ''; }
-  const key = 'starts-' + hash(place), had = load(key), known = had?.v === 1 && Array.isArray(had.marks) ? had : null;
-  trySave(key, { v: 1, marks: now.marks, scripts: now.scripts });
-  const live = now.items.filter(i => !i.off);
-  if (!known) { const by = live.filter(i => i.stage === 'open'); return first && by.length ? `this project starts things by itself: it ${tell(by)}.` : ''; }
-  const fresh = live.filter(i => !known.marks.includes(hash(nameOf(i))));
-  if (fresh.length) return `this project's files changed, and it now ${tell(fresh)}.`;
-  const altered = [...new Set(live.filter(i => i.stage === 'open').flatMap(i => i.files))].filter(p => known.scripts?.[hash(p)] !== undefined && known.scripts[hash(p)] !== now.scripts[hash(p)]);
-  return altered.length ? `${names(altered)} changed, and this project runs ${altered.length === 1 ? 'it' : 'them'} by itself.` : '';
+/**
+ * What this project has gained since the last look, in words, or ''. Everything ever seen is
+ * remembered, as fingerprints, so going back and forth between branches says nothing twice.
+ */
+function gained(dir, place, personal) {
+  const key = 'starts-' + hash(place), had = load(key), known = had?.v === 1 && Array.isArray(had.marks) && had.scripts && typeof had.scripts === 'object' ? had : null;
+  let now; try { now = shared(dir, personal); } catch { return { said: 'what this project starts by itself could not be checked.' }; }
+  const seen = known || { marks: [], scripts: {} }, live = now.items.filter(i => !i.off);
+  const scripts = Object.fromEntries([...new Set([...Object.keys(seen.scripts), ...Object.keys(now.scripts)])].slice(-300).map(k => [k, [...new Set([...(Array.isArray(seen.scripts[k]) ? seen.scripts[k] : []), ...(now.scripts[k] ? [now.scripts[k]] : [])])].slice(-30)]));
+  trySave(key, { v: 1, marks: [...new Set([...seen.marks, ...now.marks])].slice(-1000), last: now.marks, scripts });
+  const lost = (known?.last || []).some(m => !now.marks.includes(m)), out = [];
+  const fresh = live.filter(i => !seen.marks.includes(hash(nameOf(i)))), by = known ? fresh : fresh.filter(i => i.stage === 'open');
+  if (by.length) out.push(known ? `this project's files changed, and it now ${tell(by)}.` : `this project starts things by itself: it ${tell(by)}.`);
+  const altered = known ? [...new Set(live.filter(i => i.stage === 'open').flatMap(i => i.files))].filter(p => Array.isArray(seen.scripts[hash(p)]) && !seen.scripts[hash(p)].includes(now.scripts[hash(p)])) : [];
+  if (altered.length) out.push(`${names(altered)} changed, and this project runs ${altered.length === 1 ? 'it' : 'them'} by itself.`);
+  const dark = now.unread.filter(x => !seen.marks.includes(hash(['unread', x.file, x.why]))).slice(0, 3);
+  if (dark.length) out.push(`${list(dark.map(x => `${clean(x.file)} ${clean(x.why)}`))}, so what it would start is unknown.`);
+  return { said: out.map((x, n) => n ? x[0].toUpperCase() + x.slice(1) : x).join(' '), lost, first: !known };
 }
 
 /** Folders that a finished clone made, as far as the command says. */
 function cloned(command, cwd) {
-  const s = splitShell(command); if (!s.ok) return [];
+  const s = splitShell(command.replace(/^\s*\((.*)\)\s*$/, '$1')); if (!s.ok) return [];
+  const home = p => p.replace(/^~(?=\/|$)/, os.homedir());
   let at = cwd; const out = [];
   for (const p of s.parts) {
-    const w = (unwrap(p).match(/"[^"]*"|'[^']*'|\S+/g) || []).map(x => x.replace(/^(["'])(.*)\1$/, '$2'));
-    if (w[0] === 'cd' && w[1]) { at = path.resolve(at, w[1].replace(/^~(?=\/|$)/, os.homedir())); continue; }
-    const i = w.indexOf('clone'); if (i < 1 || !['git', 'gh'].includes(w[0])) continue;
-    const c = w.indexOf('-C'); const from = w[0] === 'git' && c > 0 && c < i ? path.resolve(at, w[c + 1] || '.') : at;
+    let w = (p.match(/"[^"]*"|'[^']*'|\S+/g) || []).map(x => x.replace(/^(["'])(.*)\1$/, '$2'));
+    while (/^\w+=/.test(w[0] || '')) w = w.slice(1);
+    if (!['cd', 'git', 'gh'].includes(w[0])) w = (unwrap(p).match(/\S+/g) || []);
+    if (w[0] === 'cd' && w[1]) { at = path.resolve(at, home(w[1])); continue; }
+    const fork = w[0] === 'gh' && w.includes('fork') && w.includes('--clone'), i = fork ? w.indexOf('fork') : w.indexOf('clone');
+    if (i < 1 || !['git', 'gh'].includes(w[0])) continue;
+    const c = w.indexOf('-C'), from = w[0] === 'git' && c > 0 && c < i ? home(w[c + 1] || '.') : '.';
     // The folder comes last when it is given. Otherwise it is named after the address.
     const rest = w.slice(i + 1, w.includes('--') ? w.indexOf('--') : undefined).filter((x, n, all) => !x.startsWith('-') && !/^(--(branch|depth|origin|reference|config|filter|jobs|template|separate-git-dir|shallow-since|shallow-exclude|upload-pack|server-option)|-[bocuj])$/.test(all[n - 1] || ''));
     if (!rest.length) continue;
-    const dir = path.resolve(from, (rest[1] || rest[0].replace(/[\\/]+$/, '').split(/[\\/:]/).at(-1).replace(/\.git$/, '')).replace(/^~(?=\/|$)/, os.homedir()));
-    if (dir !== from && !/^[\\/]{2}/.test(dir) && fs.existsSync(dir) && fs.statSync(dir).isDirectory()) out.push(dir);
+    const name = home((!fork && rest[1]) || rest[0].replace(/[\\/]+$/, '').replace(/[\\/]\.git$/, '').split(/[\\/:]/).at(-1).replace(/\.git$/, ''));
+    // The folder in the event is the one after the command, so a cd in it may count already.
+    const dir = [at, cwd, path.dirname(cwd)].map(b => path.resolve(b, from, name)).find(d => !/^[\\/]{2}/.test(d) && fs.existsSync(d) && fs.statSync(d).isDirectory());
+    if (dir) out.push(dir);
   }
-  return out.slice(0, 5);
+  return [...new Set(out)].slice(0, 5);
 }
 
 function check(input) {
@@ -263,15 +280,15 @@ function check(input) {
   if (input.hook_event_name === 'PostToolUse') {
     const command = String(input.tool_input?.command ?? '');
     if (input.tool_name !== 'Bash' || !BRINGS.test(command) || command.length > 5000) return null;
-    const out = [], news = gained(top, place, own(), false);
+    const out = [], { said: news, lost } = gained(top, place, own());
     if (news) {
       out.push(news[0].toUpperCase() + news.slice(1) + ' It takes effect the next time the project is opened, and some of it at once.');
       // The end of this turn need not say the same thing again.
       const kept = load(session);
-      if (kept?.v === 2 && Array.isArray(kept.now) && size <= 300000) trySave(session, { ...kept, now: now.map(s => { const was = kept.now.find(x => x.name === s.name)?.data || {}; return { ...s, data: { ...s.data, permissions: was.permissions, sandbox: was.sandbox } }; }) });
+      if (!lost && kept?.v === 2 && Array.isArray(kept.now) && size <= 300000) trySave(session, { ...kept, now: now.map(s => { const was = kept.now.find(x => x.name === s.name)?.data || {}; return { ...s, data: { ...s.data, permissions: was.permissions, sandbox: was.sandbox } }; }) });
     }
     for (const dir of cloned(command, input.cwd)) {
-      let r; try { r = openProject(dir, { deep: false, judge: false }); } catch { continue; }
+      let r; try { r = openProject(dir, { deep: false, judge: false, deadline: Date.now() + 2500 }); } catch { out.push(`Before you open ${clean(path.basename(dir))}: what it would start could not be checked.`); continue; }
       const by = r.items.filter(i => !i.off && i.stage === 'open');
       if (by.length) out.push(`Before you open ${clean(path.basename(dir))}: once you trust it, it ${tell(by)}.`);
       else if (r.unread.length) out.push(`Before you open ${clean(path.basename(dir))}: ${clean(r.unread[0].file)} ${r.unread[0].why}, so what it would start is unknown.`);
@@ -282,11 +299,11 @@ function check(input) {
   if (input.hook_event_name === 'SessionStart') {
     if (load(session)?.v !== 2) trySave(session, keep());
     try { tidy(); } catch { /* only housekeeping */ }
-    const news = gained(top, place, own(), true), rest = opening(!!news);
+    const { said: news } = gained(top, place, own()), rest = opening();
     if (!news) return rest;
     return rest ? `${rest.replace(/ Run \/sumshell:check to see (more|how)\.$/, '')} Also, ${news} Run /sumshell:check to see more.` : `Sumshell: ${news} Read ${news.startsWith('this project starts') ? 'it' : 'the change'} before you rely on this project.`;
   }
-  function opening(told) {
+  function opening() {
     // A personal file that is in git came with the repository, so it is shared as well.
     const ours = now.filter((s, i) => s.scope === 'project' || (s.scope === 'local' && tracked(read[i].file)));
     if (!ours.length && !broken.length) return null;
@@ -302,7 +319,7 @@ function check(input) {
     const long = lists > 60000 ? ' The permission lists here are too long for the check before each command, so Sumshell will not warn before you save a rule.' : '';
     if (!d.gains.length) {
       // Tests that run once edits are accepted are in most projects. Saying so every time would be noise.
-      const more = also(d, { edits: false, runs: !told }).filter((x, i) => i < 2);
+      const more = also(d, { edits: false, runs: false }).filter((x, i) => i < 2);
       if (more.length) return speak(`Sumshell: ${lost ? lost + ' ' : ''}this project's shared settings need a look: ${more.join('; ')}.${long} Run /sumshell:check to see more.`);
       return lost || long ? speak(`Sumshell:${lost ? ' ' + lost : ''}${long}`) : null;
     }
@@ -336,7 +353,7 @@ function check(input) {
     save(key, { ...Object.fromEntries(Object.entries(told).filter(([, at]) => recent(at)).slice(-200)), [mark]: Date.now() });
     if (!d.gains.length) return TOO_LONG;
     // Something to do instead: the same command and nothing after it, when that opens nothing.
-    const plain = /^[\w./:@=, -]{1,80}$/.test(command.trim()) && `Bash(${command.trim()})`;
+    const plain = !secretsIn(command).length && /^[\w./:@=, -]{1,80}$/.test(command.trim()) && `Bash(${command.trim()})`;
     const tight = plain && compare(now, [...now, { name: 'the new rule', scope: 'local', data: { permissions: { allow: [plain] } } }], over);
     const narrow = tight && !tight.after.capped && !tight.routes.length ? ` To stop being asked about exactly this, add ${plain} in /permissions.` : '';
     return `Sumshell: saving ${names(d.because.length ? d.because : rules)} with "don't ask again" would let the agent do this without asking: ${goals(d)}.${why(d)} That choice is left out this once and is back next time. Yes allows only this command.${narrow}`;

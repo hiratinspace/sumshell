@@ -23,7 +23,7 @@ function take(root, rel) {
  * Looks through a folder and says what it would start, connect to or allow.
  * deep: also look in subfolders, for a repository that holds several projects.
  */
-export function openProject(dir, { deep = true, judge = true } = {}) {
+export function openProject(dir, { deep = true, judge = true, deadline = Infinity } = {}) {
   const root = fs.realpathSync(dir), all = [], linked = [], problems = [];
   let seen = 0, cut = false;
   // Nearest folders first, so that a very large project still gets its main settings read.
@@ -33,16 +33,20 @@ export function openProject(dir, { deep = true, judge = true } = {}) {
     let list; try { if (here && fs.lstatSync(path.join(root, here)).isSymbolicLink()) { linked.push(here); continue; } list = fs.readdirSync(path.join(root, here), { withFileTypes: true }); } catch (e) { if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') problems.push({ file: here || '.', why: 'could not be opened' }); continue; }
     for (const e of list) {
       const rel = here ? here + '/' + e.name : e.name;
-      if (++seen > MAX_SEEN) { cut = true; break; }
-      if (e.isDirectory()) { if (!skipped(rel) && (deep || here)) queue.push(rel); }
+      if (++seen > MAX_SEEN || Date.now() > deadline) { cut = true; break; }
+      if (e.isDirectory()) { if (!skipped(rel) && (deep || (here && rel !== '.claude/worktrees'))) queue.push(rel); }
       else if (e.isSymbolicLink() && /(^|\/)(\.claude|\.vscode|\.claude\/(skills|agents|commands)(\/[^/]+)?)$/i.test(rel)) linked.push(rel);
       else all.push(rel);
     }
   }
+  // In a folder further down a repository, the personal settings at its top count as well.
+  let top = root; while (!fs.existsSync(path.join(top, '.git')) && path.dirname(top) !== top) top = path.dirname(top);
+  const above = top !== root && fs.existsSync(path.join(top, '.git')) && !all.some(p => /^\.claude\/settings\.local\.json$/i.test(p)) && take(top, '.claude/settings.local.json');
   for (const l of linked) problems.push({ file: l, why: 'is a link to another place, which was not followed' });
-  if (cut) problems.push({ file: '.', why: `has more than ${MAX_SEEN.toLocaleString('en-US')} files, so not every folder was looked at` });
-  const names = all.filter(wanted), files = names.slice(0, MAX_READ).map(p => take(root, p)).filter(Boolean);
+  if (cut) problems.push({ file: '.', why: 'is too large to look through completely, so not every folder was looked at' });
+  const names = all.filter(wanted), files = names.slice(0, MAX_READ).map(p => Date.now() > deadline ? { path: p, problem: 'was not read, because this took too long' } : take(root, p)).filter(Boolean);
   if (names.length > MAX_READ) problems.push({ file: '.', why: `has ${names.length} settings files, and only the first ${MAX_READ} were read` });
+  if (above) files.push(above);
   // The scripts that start-up commands name are read too, for hints about what they do.
   for (const p of mentioned(files)) { const f = take(root, p); if (f) { files.push(f); all.push(p); } }
   return { ...inspect(files, { all, problems, judge }), texts: new Map(files.map(f => [f.path, f.text ?? ''])) };

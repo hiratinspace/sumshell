@@ -15,6 +15,9 @@ export function parseLink(text) {
   if (!PART.test(owner || '') || !PART.test(repo) || /^\.+$/.test(repo)) return { error: 'That link has no project in it. It should look like github.com/owner/project.' };
   if (kind === 'pull' && /^\d+$/.test(rest[0] || '')) return { owner, repo, refs: [`refs/pull/${rest[0]}/head`], label: `pull request ${rest[0]}` };
   if (kind === 'commit' && /^[0-9a-f]{7,40}$/i.test(rest[0] || '')) return { owner, repo, refs: [rest[0]], label: `commit ${rest[0].slice(0, 7)}` };
+  if (kind === 'releases' && rest[0] === 'tag' && rest[1]) return { owner, repo, refs: [rest.slice(1).join('/')] };
+  if (kind === 'commits' && rest.length) return { owner, repo, refs: [rest.join('/')] };
+  if (kind === 'compare') return { error: 'That link compares two versions. Paste a link to the branch or pull request instead.' };
   // A branch name can have slashes in it, so the longest reading is tried first.
   if ((kind === 'tree' || kind === 'blob') && rest.length) { const n = Math.min(rest.length, 4); return { owner, repo, refs: Array.from({ length: n }, (_, i) => rest.slice(0, n - i).join('/')) }; }
   return { owner, repo, refs: ['HEAD'], label: 'the main branch' };

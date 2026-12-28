@@ -8,7 +8,7 @@ import { loadPolicy, parseRule } from '../src/policy.js';
 import { sourcesFor, readSettings, findProjects, countUsage, readHistory, removeRules, rewrite, committed, pretty, configDir } from '../src/sources.js';
 import { tighten, REASONS } from '../src/tighten.js';
 import { openProject } from '../src/open.js';
-import { inspect, LEVELS, LIMIT } from '../src/project.js';
+import { inspect, LEVELS, LIMIT, NEXT, RULES } from '../src/project.js';
 import { tidy } from '../src/tidy.js';
 import { mask, secretsIn } from '../src/secrets.js';
 import { markdown, annotations, refusal, HIDDEN } from '../src/report.js';
@@ -131,28 +131,33 @@ function printScan(res, { usage, starts = [], tidy: messy = [] } = {}) {
 
 function printItem(i) {
   say(`    ${c.cyan(wrap(clean(i.what), '      '))}`);
-  say('      ' + c.dim(wrap(`${i.plain[0].toUpperCase() + i.plain.slice(1)}, ${i.when}.${i.off ? ' Switched off for now.' : ''} In ${clean(i.file)}.`, '      ')));
+  say('      ' + c.dim(wrap(`${clean(i.plain[0].toUpperCase() + i.plain.slice(1))}, ${clean(i.when)}.${i.off ? ' Switched off for now.' : ''} In ${clean(i.file)}.`, '      ')));
   if (i.hints.length) say('      ' + c.yellow(wrap(`Look closely: it ${i.hints.join(', ')}.`, '      ')));
+  if (i.fetches) say('      ' + c.dim(wrap('It can download a package from the internet and run it. This check does not look inside the package.', '      ')));
   if (i.missing.length) say('      ' + c.yellow(wrap(`${i.missing.map(clean).join(', ')} is not in the project, so what it does is unknown.`, '      ')));
+  const dark = i.unseen.filter(p => i.stage === 'open'); if (dark.length) say('      ' + c.yellow(wrap(`${dark.slice(0, 5).map(clean).join(', ')} was not read, so what it does is unknown.`, '      ')));
 }
 
 function printPreview(r, name) {
-  const l = LEVELS[r.level], live = r.items.filter(i => !i.off), color = { starts: c.red, look: c.yellow, unsure: c.yellow, quiet: c.bold }[r.level];
-  say(`\n  ${c.bold(clean(name))}\n\n  ${color(l.word)}\n  ${wrap(l.line, '  ')}\n`);
+  const l = LEVELS[r.level], live = r.items.filter(i => !i.off), color = { starts: c.red, look: c.yellow, later: c.bold, unsure: c.yellow, quiet: c.bold }[r.level];
+  say(`\n  ${c.bold(clean(name))}\n\n  ${color(l.word)}\n  ${wrap(r.line, '  ')}\n`);
   const group = (title, list) => { if (!list.length) return; say('  ' + c.bold(title)); for (const i of list.slice(0, 15)) printItem(i); if (list.length > 15) say(c.dim(`    and ${list.length - 15} more, all in --json`)); say(); };
+  const nested = live.filter(i => i.folder), sub = () => group('In a subfolder, if you open it or work in it', nested.sort((a, b) => (b.stage === 'open') - (a.stage === 'open')));
+  if (r.level === 'look') sub();
   group('Starts by itself once you open and trust it', live.filter(i => i.stage === 'open' && !i.folder));
   group('Starts servers', live.filter(i => i.stage === 'ask' && !i.folder));
   group('Can act later', live.filter(i => i.stage === 'use' && !i.folder));
-  group('Only if you open that subfolder', live.filter(i => i.folder));
+  if (r.level !== 'look') sub();
   group('Switched off', r.items.filter(i => i.off));
   const wide = r.rules.filter(x => x.count || x.mode);
   if (wide.length) {
     say('  ' + c.bold('Lets the agent do without asking'));
-    for (const x of wide) say(`    ${tone[x.verdict](x.word)}${c.dim(`  ${x.count} ${x.count === 1 ? 'rule' : 'rules'}${x.folder ? ' in ' + clean(x.folder) : ''}${x.through.length ? ', through ' + x.through.map(clean).join(', ') : ''}`)}`);
+    for (const x of wide) say(`    ${wrap((x.folder ? `In ${clean(x.folder)}: ` : '') + RULES[x.verdict], '    ')}${x.through.length ? '\n      ' + c.dim(wrap('Through ' + x.through.map(clean).join(', '), '      ')) : ''}`);
     say();
   }
   if (r.unread.length) { say('  ' + c.yellow('Not checked')); for (const x of r.unread.slice(0, 15)) say(`    ${clean(x.file)} ${clean(x.why)}`); say(); }
   if (r.notes.length) say('  ' + wrap(`Also sets variables that Sumshell does not know: ${[...new Set(r.notes.map(n => clean(n.what)))].slice(0, 12).join(', ')}.`, '  ') + '\n');
+  say('  ' + c.bold('What to do now')); for (const x of NEXT[r.level]) say('    ' + wrap(x, '    ')); say();
   say('  ' + c.dim(wrap(LIMIT, '  ')) + '\n');
 }
 
@@ -267,18 +272,20 @@ async function main() {
   if (cmd === 'preview') {
     if (o.settings) throw new Error('preview looks at a whole folder, so it does not take --settings.');
     const r = openProject(dir);
-    if (o.json) out({ level: r.level, meaning: LEVELS[r.level], items: r.items.map(({ full, ...i }) => i), rules: r.rules, notes: r.notes, unread: r.unread, files: r.files, limit: LIMIT }); else printPreview(r, pretty(path.resolve(dir)));
-    return { starts: 1, look: 1, unsure: 2, quiet: 0 }[r.level];
+    if (o.json) out({ level: r.level, meaning: { word: LEVELS[r.level].word, line: r.line }, items: r.items.map(({ full, ...i }) => i), rules: r.rules, notes: r.notes, unread: r.unread, files: r.files, limit: LIMIT }); else printPreview(r, pretty(path.resolve(dir)));
+    return { starts: 1, look: 1, unsure: 2, later: 0, quiet: 0 }[r.level];
   }
 
   const sources = load(dir);
+  // Where a path in a rule starts: ~/.claude for your own file, the project folder for a project file.
+  const there = (p, src) => { const at = path.dirname(src.file); return !/^(~|\/\/)/.test(p) && fs.existsSync(path.join(src.scope === 'user' ? (o.settings ? at : configDir()) : o.settings && path.basename(at) !== '.claude' ? at : o.settings ? path.dirname(at) : path.resolve(dir), p)); };
   if (cmd === 'clean') {
-    const found = tidy(sources, { exists: p => fs.existsSync(p.startsWith('/') && !o.settings ? path.join(path.resolve(dir), p) : p) }), mine = found.filter(x => x.scope !== 'managed');
-    const fixable = mine.filter(x => x.kind === 'secret' || x.use.length);
+    const found = tidy(sources, { exists: there }), mine = found.filter(x => x.scope !== 'managed');
+    const fixable = mine.filter(x => x.list === 'allow' ? x.kind === 'secret' : x.use.length && !secretsIn(x.text).length);
     const changed = o.write && fixable.length ? rewrite(sources, s => Object.fromEntries(['allow', 'ask', 'deny'].map(list => {
       const here = fixable.filter(x => x.source === s.name && x.list === list), gone = new Set(here.map(x => x.text));
-      // A rule with a password in it goes. Only a block rule that also has a right spelling comes back.
-      return [list, { drop: r => gone.has(r), add: here.flatMap(x => x.kind === 'dead' && !secretsIn(x.text).length ? x.use : []) }];
+      // An allow rule with a password in it goes. A block or ask rule never goes without a working one in its place.
+      return [list, { drop: r => gone.has(r), add: here.flatMap(x => x.use) }];
     }))) : [];
     if (o.json) return out({ found, changed }), found.length ? 1 : 0;
     say();
@@ -291,13 +298,15 @@ async function main() {
     if (held.length) {
       say('  ' + c.bold(`${held.length} ${held.length === 1 ? 'rule has' : 'rules have'} a password or key written into ${held.length === 1 ? 'it' : 'them'}`) + '\n');
       for (const x of held) say(`  ${c.red('−')} ${clean(x.text)}  ${c.dim(`${x.list}, ${clean(x.source)}`)}`);
+      if (held.some(x => x.list !== 'allow')) say('\n  ' + wrap('A block or ask rule is left in place, because taking it out would allow more. Rewrite it by hand without the password.', '  '));
       say('\n  ' + wrap('Taking the rule out does not make the password safe again. Change the password too, because anything that could read this file may have it.', '  ') + '\n');
     }
     for (const x of changed) say(`  ${c.green('Updated')} ${clean(pretty(x.file))}${x.real ? c.yellow(`  a link to ${clean(pretty(x.real))}, which is the file that changed`) : ''}\n  ${c.dim('Backup  ' + clean(pretty(x.backup)))}`);
+    if (changed.length) say('\n  ' + wrap('To undo, copy the backup over the settings file.', '  '));
     if (changed.length) say(held.length ? '\n  ' + wrap('The backup still has the old passwords in it. Delete it once you are happy with the change.', '  ') + '\n' : '');
     else if (found.length) say('  ' + (fixable.length ? `Run ${c.bold('sumshell clean --write')} to repair ${fixable.length === found.length ? 'this' : 'what can be repaired'}.` : 'Nothing here can be repaired for you.') + '\n');
     if (found.length || !o.write) say('  ' + c.dim(wrap('This finds known mistakes and passwords that look like passwords. It can miss some.', '  ')) + '\n');
-    return found.length && !changed.length ? 1 : 0;
+    return found.length > (changed.length ? fixable.length : 0) ? 1 : 0;
   }
 
   if (cmd === 'add') {
@@ -383,7 +392,7 @@ async function main() {
   if (readAs) res.problems.unshift(readAs);
   // Rules say nothing about programs that the project starts itself, so those are named as well.
   const project = o.settings ? inspect([{ path: '.claude/settings.json', text: JSON.stringify(sources[0].data) }], { judge: false }) : openProject(dir, { deep: false, judge: false });
-  const starts = project.items.filter(i => !i.off && i.stage === 'open'), messy = tidy(sources);
+  const starts = project.items.filter(i => !i.off && i.stage === 'open'), messy = tidy(sources, { exists: there });
   if (o.json) out({ ...res, usage: usage?.uses, startsByItself: starts.map(({ what, plain, when, file, hints }) => ({ what, plain, when, file, hints })), cleanUp: messy }); else printScan(res, { usage: usage?.uses, starts, tidy: messy });
   // An incomplete check must not look like a pass.
   return res.capped ? 2 : o['fail-on'] === 'check' && starts.length ? 1 : code(res.verdict);

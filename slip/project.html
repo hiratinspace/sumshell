@@ -90,7 +90,7 @@ header .in{display:flex;flex-wrap:wrap;gap:6px 28px;align-items:baseline;justify
 <ol><li><h3>Install the checker once</h3><div class="cmd"><code id="cmd1" tabindex="0">npm install -g github:hiratinspace/sumshell</code><button id="copy1" aria-describedby="cmd1">Copy</button></div></li>
 <li><h3>Check a folder before you open it</h3><div class="cmd"><code id="cmd2" tabindex="0">sumshell preview path/to/project</code><button id="copy2" aria-describedby="cmd2">Copy</button></div></li></ol></div></section>
 <section class="why"><div class="in"><h2>Why look first</h2>
-<p>Claude Code asks once whether you trust a new folder. If you say yes, the project’s own settings take effect, and that includes programs it starts by itself. The question does not list them.</p>
+<p>Claude Code asks once whether you trust a new folder. If you say yes, the project’s own settings take effect, and that includes programs it starts by itself. The question does not list them, and running <code>claude -p</code> skips the question.</p>
 <ol class="steps"><li><h3>Nothing is run</h3><p>The page only reads the project’s settings as text.</p></li><li><h3>No AI decides</h3><p>A fixed set of checks does. The same project always gets the same answer.</p></li><li><h3>It says when it cannot tell</h3><p>A file that could not be read is listed, never skipped quietly.</p></li></ol></div></section>
 </main>
 <footer><div class="in"><p id="limit"></p><p>Your browser asks GitHub for the files directly. Nothing you paste goes to this site’s server or to an AI, and nothing is kept.</p><p>This is an independent project, not made by Anthropic. The code is on <a href="https://github.com/hiratinspace/sumshell" style="color:inherit">GitHub</a>.</p></div></footer>
@@ -106,23 +106,27 @@ const cap = s => s[0].toUpperCase() + s.slice(1);
 function show(r, title, origin, at, quiet) {
   $('result').hidden = false; $('rh').textContent = title; $('origin').textContent = origin;
   const live = r.items.filter(i => !i.off), top = i => !i.folder, bad = live.some(i => i.stage === 'open' && !i.folder && i.hints.includes('downloads something and runs it'));
-  $('band').className = 'band' + (bad ? ' alarm' : r.level === 'quiet' ? ' calm' : ''); $('word').textContent = LEVELS[r.level].word; $('line').textContent = LEVELS[r.level].line;
+  $('band').className = 'band' + (bad ? ' alarm' : ['quiet', 'later'].includes(r.level) ? ' calm' : ''); $('word').textContent = LEVELS[r.level].word; $('line').textContent = r.line;
   const box = $('groups'); box.replaceChildren();
   const file = p => at ? el('a', seen(p), { href: at + p.split('/').map(encodeURIComponent).join('/'), target: '_blank', rel: 'noopener noreferrer' }) : el('span', seen(p));
   const group = (name, rows, cls = '') => { if (!rows.length) return; const g = el('div', '', { className: 'group ' + cls }), ul = el('ul', ''); g.append(el('h3', name), ul); ul.append(...rows.slice(0, 40)); if (rows.length > 40) ul.append(el('li', `and ${rows.length - 40} more`)); box.append(g); };
   const item = i => { const li = el('li', ''); li.append(el('p', `${cap(i.plain)}, ${i.when}.`), el('code', seen(i.what), { tabIndex: 0 }));
     if (i.hints.length) li.append(el('p', `Look closely: it ${i.hints.join(', ')}.`, { className: 'hint' }));
+    if (i.fetches) li.append(el('p', 'It can download a package from the internet and run it. This check does not look inside the package.', { className: 'from' }));
     if (i.missing.length) li.append(el('p', `${i.missing.map(seen).join(', ')} is not in the project, so what it does is unknown.`, { className: 'hint' }));
+    if (i.stage === 'open' && i.unseen.length) li.append(el('p', `${i.unseen.slice(0, 5).map(seen).join(', ')} was not read, so what it does is unknown.`, { className: 'hint' }));
     const from = el('p', 'From ', { className: 'from' }); from.append(file(i.file)); for (const p of i.files.filter(p => !i.missing.includes(p))) from.append(', starts ', file(p)); li.append(from); return li; };
+  const sub = () => group('In a subfolder, if you open it or work in it', live.filter(i => i.folder).sort((a, b) => (b.stage === 'open') - (a.stage === 'open')).map(item));
+  if (r.level === 'look') sub();
   group('Starts by itself once you open and trust it', live.filter(i => top(i) && i.stage === 'open').map(item));
   group('Servers it wants to start', live.filter(i => top(i) && i.stage === 'ask').map(item));
   group('Can act later', live.filter(i => top(i) && i.stage === 'use').map(item));
-  group('Only if you open that subfolder', live.filter(i => i.folder).map(item));
+  if (r.level !== 'look') sub();
   group('Switched off for now', r.items.filter(i => i.off).map(item));
-  group('What it lets the agent do without asking', r.rules.filter(x => x.count || x.mode).map(x => { const li = el('li', ''); li.append(el('p', `${x.folder ? 'In ' + seen(x.folder) + ': ' : ''}${x.verdict === 'closed' ? 'No way around your permissions was found in its rules. They can still let the agent change files inside the project.' : VERDICTS[x.verdict].line}`)); if (x.through.length) li.append(el('code', x.through.map(seen).join('\n'), { tabIndex: 0 })); return li; }));
+  group('What it lets the agent do without asking', r.rules.filter(x => x.count || x.mode).map(x => { const li = el('li', ''); li.append(el('p', `${x.folder ? 'In ' + seen(x.folder) + ': ' : ''}${RULES[x.verdict]}`)); if (x.through.length) li.append(el('code', x.through.map(seen).join('\n'), { tabIndex: 0 })); return li; }));
   group('Not checked', r.unread.map(x => el('li', `${seen(x.file)} ${x.why}.`)));
   if (r.notes.length) group('Also sets', [el('li', `Variables this check does not know: ${[...new Set(r.notes.map(n => seen(n.what)))].slice(0, 20).join(', ')}.`)]);
-  const steps = r.level === 'quiet' ? ['Claude Code will still ask whether you trust the folder.', 'You still need to trust the project’s own code before you run it.'] : r.level === 'unsure' ? ['Read the files listed above yourself before you trust the folder.'] : ['Read the files above. If you do not understand what one is for, ask the person who made the project.', 'When Claude Code asks whether you trust the folder, answer “No, exit” until you are sure.', 'To use the project without these, delete those settings from your copy first.'];
+  const steps = NEXT[r.level];
   const g = el('div', '', { className: 'group next' }), ul = el('ul', ''); ul.append(...steps.map(s => el('li', s))); g.append(el('h3', 'What to do now'), ul); box.append(g);
   if (quiet) return; $('rh').focus({ preventScroll: true }); $('result').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
 }

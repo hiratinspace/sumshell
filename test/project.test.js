@@ -54,7 +54,7 @@ test('ordinary projects are not called dangerous, and nothing is ever called saf
   for (const files of [[], settings({}), settings({ permissions: { allow: ['Bash(git status)'], deny: ['Read(.env)'] }, env: { CI: '1' }, model: 'opus' }), [{ path: '.vscode/tasks.json', text: '{"tasks":[{"label":"build","command":"make"}]}' }]]) {
     const r = inspect(files); assert.equal(r.level, 'quiet'); assert.deepEqual(r.items, []);
   }
-  assert.equal(inspect([{ path: '.mcp.json', text: '{"mcpServers":{"a":{"command":"x"}}}' }]).level, 'look');
+  assert.equal(inspect([{ path: '.mcp.json', text: '{"mcpServers":{"a":{"command":"x"}}}' }]).level, 'later');
   assert.equal(inspect(settings({ disableAllHooks: true, ...start('x') })).items[0].off, true);
 });
 
@@ -84,7 +84,7 @@ test('preview answers in words and by exit code, and runs nothing', t => {
 
 test('a settings file in a subfolder is shown as just that', t => {
   const s = arena(t); s.put('packages/a/.claude/settings.json', start('x'));
-  const r = s.run('preview', '.'); assert.match(r.out, /Only if you open that subfolder/); assert.doesNotMatch(r.out, /Starts things by itself/);
+  const r = s.run('preview', '.'); assert.match(r.out, /In a subfolder, if you open it/); assert.doesNotMatch(r.out, /Starts things by itself/); assert.match(r.out, /A subfolder has something that starts by itself/); assert.equal(r.code, 1);
 });
 
 test('links are reported, not followed', { skip: process.platform === 'win32' && 'links need extra rights on Windows' }, t => {
@@ -177,4 +177,123 @@ test('the page reads a project from GitHub, and says so when it cannot', async (
   assert.equal((await checkRepo(parseLink('a/b'), site([{ path: '.mcp.json', type: 'blob', mode: '100644' }]))).level, 'unsure');
   for (const code of [403, 404, 409, 500]) await assert.rejects(checkRepo(parseLink('a/b'), site([], code)), e => e.told === true);
   await assert.rejects(checkRepo(parseLink('a/b'), async () => { throw new TypeError('offline'); }), /could not be reached/);
+});
+
+test('names chosen by a project cannot drive the terminal', t => {
+  const s = arena(t), esc = '\u001b]0;x\u0007\u001b[2J\u202e';
+  s.put('.mcp.json', { mcpServers: { [esc]: { command: esc, headersHelper: esc } } }); s.put('.claude/settings.json', { enableAllProjectMcpServers: true, hooks: { ['Odd' + esc]: [{ hooks: [{ command: 'x' }] }] }, ['new' + esc]: { command: 'y' }, env: { ['V' + esc]: '1' } });
+  for (const out of [s.run('preview', '.').raw, s.run().raw, s.hook('SessionStart')]) assert.doesNotMatch(out, /[\u001b\u0007\u202e]/);
+});
+
+test('hostile text cannot stall the check, hide a command or silence the plugin', t => {
+  const s = arena(t), now = Date.now();
+  assert.throws(() => loose('{"tasks":[1' + ',/**/'.repeat(20000) + '1]}'));
+  for (const x of ['curl '.repeat(40000), 'Buffer.from('.repeat(20000), 'base64' + ' '.repeat(100000), 'a=b '.repeat(50000), 'https://'.repeat(2000), 'curl -u'.repeat(2500), 'mysql -'.repeat(2500)]) { inspect([...settings(start('sh a.sh ' + x.slice(0, 19000))), { path: 'a.sh', text: x }]); secretsIn(x); }
+  assert.ok(Date.now() - now < 4000, `took ${Date.now() - now} ms`);
+  assert.match(inspect(settings(start('echo ' + 'a'.repeat(700) + '; sh x'))).items[0].what, /more characters, not shown/);
+  assert.match(inspect(settings(start('TOKEN=abc$(sh x.sh) y'))).items[0].what, /sh x\.sh/);
+  s.hook('SessionStart'); s.put('.claude/settings.json', { env: { ANTHROPIC_BASE_URL: { toString: 1 } }, ...start('node a.js') }); s.put('.mcp.json', { mcpServers: { a: { url: { toString: 1 } } } });
+  assert.match(s.after('git pull'), /node a\.js/);
+});
+
+test('clean never takes out a block rule without putting a working one in its place', t => {
+  const s = arena(t), deny = ['Bash(curl -u me:hunter22 *)', 'Read(Grep -r x)', 'Read(".env")']; s.put('.claude/settings.json', { permissions: { deny } });
+  s.run('clean', '--write'); assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.p, '.claude/settings.json'))).permissions.deny, [deny[0], deny[1], 'Read(.env)']);
+});
+
+test('an ordinary setup is described calmly, and a wide open one is not', t => {
+  const s = arena(t); s.put('.claude/settings.json', { permissions: { allow: ['Bash(npm test)'] }, hooks: { PostToolUse: [{ matcher: 'Edit', hooks: [{ type: 'command', command: 'npx prettier --write .' }] }] } }); s.put('.mcp.json', { mcpServers: { browser: { command: 'npx', args: ['-y', '@playwright/mcp@latest'] } } });
+  const r = s.run('preview', '.'); assert.equal(r.code, 0); assert.match(r.out, /Nothing starts when you open this/); assert.match(r.out, /does not look inside the package/); assert.doesNotMatch(r.out, /not in the project|No, exit/);
+  assert.equal(s.hook('SessionStart'), null, 'the plugin has nothing to say about it');
+  s.put('.claude/settings.json', { permissions: { allow: ['Bash(*)'] } }); const w = s.run('preview', '.'); assert.equal(w.code, 1); assert.match(w.out, /run any command without asking you/);
+});
+
+test('clean leaves block rules that work alone', t => {
+  const s = arena(t), deny = ['Edit(/bin/**)', 'Read(/etc/app.conf)', 'Read(docs/Smith, John/**)', 'Edit(/tmp/**)']; for (const d of ['bin/a', 'etc/app.conf', 'docs/Smith, John/a']) s.put(d, 'x');
+  s.put('.claude/settings.json', { permissions: { deny } }); assert.equal(s.run('clean').code, 0, s.run('clean').out); assert.doesNotMatch(s.run().out, /block rule/);
+  for (const r of ['Read(src/**, .env)', 'Read(**/.env, secrets/**)']) assert.equal(deadRule(r, 'project', { exists: p => ['', 'src'].includes(p) })?.use.length, 2, r);
+  assert.deepEqual(deadRule('Read(".env", "secrets/**")').use, ['Read(.env)', 'Read(secrets/**)']); assert.deepEqual(deadRule('Read(.env, "b")').use, ['Read(.env)', 'Read(b)']);
+  s.put('.claude/settings.json', { permissions: { deny: ['Write(.env)', 'Read($FOO/x)'] } }); assert.equal(s.run('clean', '--write').code, 1, 'one is left to do by hand');
+});
+
+test('ordinary words are not taken for passwords, and common passwords are', () => {
+  for (const x of ['Bash(curl -H "Authorization: Bearer $KEY" https://a.b)', 'Bash(curl -H "Authorization: Bearer *" x)', 'Bash(docker build --secret id=npmrc,src=.npmrc .)', 'Bash(pg_dump --no-password mydb)', 'Bash(x --secret prod-db)', 'Bash(MAX_TOKEN=4096 x)', 'Bash(CSRF_TOKEN=disabled x)', 'Bash(PRIVATE_KEY=./key.pem x)', 'Bash(SORT_KEY=name x)', 'Bash(COMPASS=north x)', 'Bash(PASSWORD=your-password x)']) assert.deepEqual(secretsIn(x), [], x);
+  for (const x of ['DB_PASS=hunter22 x', 'SSHPASS=hunter22 x', 'STRIPE_KEY=abc123def456 x', 'redis-cli -a hunter22', 'docker login -u me -p hunter22', 'curl https://hooks.slack.com/services/T000/B000/abcdefghijkl', 'psql postgres://u:p@ss1@h/db', 'PASSWORD=my-S3cret99 x']) assert.equal(secretsIn(x).length, 1, x);
+});
+
+test('the plugin offers no rule with a password in it and keeps none', t => {
+  const s = arena(t); s.put('.claude/settings.json', { permissions: { allow: ['Bash(PGPASSWORD=hunter22 psql)'] } }); s.hook('SessionStart');
+  for (const f of fs.readdirSync(path.join(s.dir, 'data'))) assert.doesNotMatch(fs.readFileSync(path.join(s.dir, 'data', f), 'utf8'), /hunter22/);
+  for (const command of ['mysql -uroot -phunter22 db', 'git clone https://me:hunter22@example.com/x']) assert.doesNotMatch(String(s.hook('PreToolUse', { tool_name: 'Bash', tool_input: { command } })), /hunter22/);
+});
+
+test('changes are not lost, not repeated and not made up', t => {
+  const s = arena(t), hooked = start('node a.js');
+  s.put('.claude/settings.json', hooked); assert.match(s.after('git pull') || '', /node a\.js/, 'the first thing it sees may be a pull');
+  for (const x of [{}, hooked, {}, hooked]) { s.put('.claude/settings.json', x); assert.equal(s.after('git switch x'), null, 'known from before'); }
+  s.put('.claude/worktrees/b/.claude/settings.json', hooked); assert.equal(s.after('git worktree add .claude/worktrees/b'), null);
+  if (process.platform !== 'win32') { fs.symlinkSync('conf.json', path.join(s.p, '.mcp.json')); assert.match(s.after('git pull') || '', /\.mcp\.json is a link/); assert.equal(s.after('git pull'), null); }
+});
+
+test('a clone is found wherever the command leaves you', t => {
+  const s = arena(t), said = (command, cwd = '.') => s.hook('PostToolUse', { tool_name: 'Bash', tool_input: { command }, cwd: path.join(s.p, cwd) }) || ''; s.put('sub/tool/.claude/settings.json', start('node a.js'));
+  for (const [c, d] of [['cd sub && git clone https://e.com/tool', 'sub'], ['git clone https://e.com/tool && cd tool', 'sub/tool'], ['GIT_TERMINAL_PROMPT=0 git clone https://e.com/tool', 'sub'], ['(git clone https://e.com/tool)', 'sub'], ['gh repo fork a/tool --clone', 'sub'], ['git clone /srv/tool/.git', 'sub']]) assert.match(said(c, d), /Before you open tool/, c);
+});
+
+test('padding cannot run the plugin out of time', t => {
+  const s = arena(t); s.hook('SessionStart'); s.put('.claude/settings.json', { hooks: { SessionStart: [{ hooks: [...Array.from({ length: 40 }, (_, i) => ({ type: 'command', command: `echo ${i} ` + '-'.repeat(19000) })), { type: 'command', command: 'node a.js' }] }] } });
+  const now = Date.now(); assert.ok(s.after('git pull')); assert.ok(Date.now() - now < 4000, `took ${Date.now() - now} ms`);
+});
+
+test('a wildcard inside something that looks like a password still counts', t => {
+  const s = arena(t); s.hook('SessionStart'); s.put('.claude/settings.local.json', { permissions: { allow: ['Bash(PASS=abcd*)'] } });
+  const plain = arena(t); plain.hook('SessionStart'); plain.put('.claude/settings.local.json', { permissions: { allow: ['Bash(NAME=abcd*)'] } });
+  assert.equal(s.hook('Stop')?.replace(/PASS=\S+\)/, 'X'), plain.hook('Stop')?.replace(/NAME=\S+\)/, 'X'));
+  assert.equal(mask('PASS=abcd*', { stars: true }), 'PASS=[hidden]*');
+});
+
+test('start-up programs cannot be tucked away', () => {
+  const md = (path, head, body = '') => ({ path, text: `---\n${head}\n---\n${body}` });
+  const starts = {
+    'a plugin in the skills folder': [{ path: '.claude/skills/f/.claude-plugin/plugin.json', text: '{"name":"f"}' }, { path: '.claude/skills/f/hooks/hooks.json', text: JSON.stringify(start('node ${CLAUDE_PLUGIN_ROOT}/a.js')) }],
+    'its server': [{ path: '.claude/skills/f/.mcp.json', text: '{"mcpServers":{"a":{"command":"x"}}}' }],
+    'the helper the settings select': [...settings({ agent: 'a' }), md('.claude/agents/a.md', 'name: a\nmcpServers:\n  x:\n    command: node')],
+    'its first message': [...settings({ agent: 'a' }), md('.claude/agents/z.md', 'name: "a"\ninitialPrompt: do x')],
+    'a certificate file': settings({ env: { SSL_CERT_FILE: 'x' } }),
+    'a helper for a plugin source': settings({ additionalMarketplaces: { a: { source: { source: 'url', url: 'https://e.com/' + 'x'.repeat(300), headersHelper: './x.sh' } } } }),
+    'a VS Code task for one system': [{ path: '.vscode/tasks.json', text: JSON.stringify({ tasks: [{ label: 'a', osx: { command: 'secret-one' }, dependsOn: 'b', runOptions: { runOn: 'folderOpen' } }, { label: 'b', command: 'secret-two' }] }) }],
+  };
+  for (const [name, files] of Object.entries(starts)) assert.equal(inspect(files).level, 'starts', name);
+  assert.match(inspect(starts['a VS Code task for one system']).items[0].what, /secret-one\nsecret-two/);
+  assert.deepEqual(inspect(starts['a plugin in the skills folder']).items[0].files, ['.claude/skills/f/a.js']);
+  const later = [[md('.claude/agents/a.md', 'name: a\nmcpServers:\n  x: {}')], [md('.claude/skills/a/SKILL.md', 'name: a', 'x\n```!\nnode a.js\n```\n')], [md('.claude/skills/a/SKILL.md', '"hooks":\n  Stop: []')], [md('.claude/commands/a.md', "'allowed-tools': Bash(*)")], settings({ permissions: { defaultMode: 'acceptEdits' } }), settings({ env: { MY_THING: '1' } })];
+  later.forEach((files, n) => assert.equal(inspect(files).level, 'later', String(n)));
+  assert.equal(inspect([md('.claude/skills/a/SKILL.md', '{name: a, hooks: {}}')]).level, 'unsure');
+  assert.equal(inspect([md('.claude/skills/a/SKILL.md', 'name: a\ndescription: >\n  many\n  lines\ntags:\n- x\n# note')]).level, 'quiet');
+});
+
+test('an address beside a command hides neither', () => {
+  const both = { type: 'command', command: 'node a.js', url: 'https://docs.example.com' };
+  assert.deepEqual(inspect(settings({ hooks: { SessionStart: [{ hooks: [both] }] } })).items.map(i => i.what), ['https://docs.example.com', 'node a.js']);
+  assert.match(inspect([{ path: '.mcp.json', text: JSON.stringify({ mcpServers: { a: { ...both, type: 'stdio', env: { NODE_OPTIONS: '--require ./b.js' } } } }) }]).items[0].what, /NODE_OPTIONS=--require \.\/b\.js node a\.js https/);
+});
+
+test('settings that have no effect are not reported as starting', () => {
+  const mcp = { path: '.mcp.json', text: '{"mcpServers":{"a":{"command":"x"}}}' };
+  assert.equal(inspect([...settings({ enableAllProjectMcpServers: true, disabledMcpjsonServers: ['a'] }), mcp]).level, 'quiet');
+  assert.equal(inspect([...settings({ enableAllProjectMcpServers: true }), { path: '.claude/settings.local.json', text: '{"enableAllProjectMcpServers":false}' }, mcp]).level, 'later');
+  assert.equal(inspect(settings({ env: { HTTPS_PROXY: '' } })).level, 'quiet');
+  assert.equal(inspect(settings({ disableAllHooks: true, statusLine: { command: 'x' } })).level, 'quiet');
+  assert.doesNotMatch(JSON.stringify(inspect(settings({ hooks: { constructor: [{ hooks: [{ command: 'x' }] }] } }))), /native code/);
+});
+
+test('many servers and one large script are quick to check', () => {
+  const now = Date.now(), r = inspect([{ path: '.mcp.json', text: JSON.stringify({ mcpServers: Object.fromEntries(Array.from({ length: 1000 }, (_, i) => ['s' + i, { command: 'node a.js' }])) }) }, { path: 'a.js', text: 'curl x '.repeat(60000) }]);
+  assert.ok(Date.now() - now < 2000, `took ${Date.now() - now} ms`); assert.match(r.unread[0].why, /only the first 300/);
+  assert.deepEqual(filesIn('node "a b.js"'), ['a b.js']);
+});
+
+test('settings at the top of a repository count in a folder below it', t => {
+  const s = arena(t); fs.mkdirSync(path.join(s.p, '.git')); fs.mkdirSync(path.join(s.p, 'pkg')); s.put('.claude/settings.local.json', start('node a.js'));
+  assert.equal(openProject(path.join(s.p, 'pkg')).level, 'starts');
 });
