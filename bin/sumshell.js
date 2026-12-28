@@ -5,14 +5,22 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { analyze, fix, whatIf, compare, RANK, GOALS, VERDICTS } from '../src/analyze.js';
 import { loadPolicy, parseRule } from '../src/policy.js';
-import { sourcesFor, readSettings, findProjects, countUsage, readHistory, removeRules, committed, pretty, configDir } from '../src/sources.js';
+import { sourcesFor, readSettings, findProjects, countUsage, readHistory, removeRules, rewrite, committed, pretty, configDir } from '../src/sources.js';
 import { tighten, REASONS } from '../src/tighten.js';
+import { openProject } from '../src/open.js';
+import { inspect, LEVELS, LIMIT } from '../src/project.js';
+import { tidy } from '../src/tidy.js';
+import { mask, secretsIn } from '../src/secrets.js';
 import { markdown, annotations, refusal, HIDDEN } from '../src/report.js';
 
 const HELP = `
 sumshell: find out what your agent's permission rules add up to
 
   sumshell [folder]            check the rules that apply in a folder (default: here)
+  sumshell preview <folder>    before you open a project: what it would start by itself,
+                               connect to or allow. Reads files, runs nothing
+  sumshell clean [folder]      find block rules that block nothing, and passwords saved in rules
+  sumshell clean --write       repair them (a backup of each file is kept)
   sumshell add "<rule>"        see what one more rule would make possible
   sumshell fix [folder]        show the fewest rules to remove, and why
   sumshell fix --write         remove them (a backup of each file is kept)
@@ -48,7 +56,8 @@ const c = { bold: paint(1), dim: paint(2), red: paint(31), green: paint(32), yel
 const tone = { shell: c.red, edits: c.yellow, partial: c.yellow, boxed: c.cyan, publish: c.yellow, check: c.yellow, closed: c.green };
 // Rule text comes from files other people may have written. Never let it drive the terminal.
 const shown = ch => ch === '\n' ? '↵' : ch.codePointAt(0) > 0xffff ? `\\u{${ch.codePointAt(0).toString(16)}}` : `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`;
-const clean = s => String(s).replace(HIDDEN, shown);
+// Nor print a password that someone saved inside a rule.
+const clean = s => mask(s).replace(HIDDEN, shown);
 const say = (...x) => console.log(...x);
 const wrap = (s, pad, width = Math.min(process.stdout.columns || 88, 96)) => {
   const out = ['']; for (const w of s.split(' ')) { if ((out.at(-1) + ' ' + w).length > width - pad.length && out.at(-1)) out.push(''); out[out.length - 1] += (out.at(-1) ? ' ' : '') + w; }
@@ -80,16 +89,27 @@ function printRoute(r) {
   else say('    ' + c.dim(clean(r.why)) + '\n');
 }
 
-function printScan(res, { usage } = {}) {
-  const v = VERDICTS[res.verdict];
+function printScan(res, { usage, starts = [], tidy: messy = [] } = {}) {
+  // A list that holds says little when the project starts programs of its own.
+  const v = starts.length && res.verdict === 'closed' ? { word: 'Rules hold, but programs start', line: 'No way out was found through the rules. But this project also starts things by itself, and no rule limits those. See below.' } : VERDICTS[res.verdict];
   const involved = [...new Set(res.routes.filter(r => !r.guess && r.goal !== 'publish').flatMap(r => r.rules.map(x => x.text)))];
   say();
   const half = res.capped && RANK[res.verdict] < RANK.shell;
-  column(involved.length ? involved : res.rules.map(r => r.text), half ? 'Not fully checked' : v.word, half ? c.yellow : tone[res.verdict]);
+  column(involved.length ? involved : res.rules.map(r => r.text), half ? 'Not fully checked' : v.word, half || v !== VERDICTS[res.verdict] ? c.yellow : tone[res.verdict]);
   say('  ' + wrap(half ? 'This list is too long to check completely, so there is no result.' : v.line, '  '));
   say('  ' + c.dim(`${res.rules.length} allow rules, ${res.modeSet ? clean(res.mode) + ' mode' : 'no mode set'}, sandbox ${res.sandbox ? 'on' : 'off'}. ${res.sources.length ? 'Read ' + res.sources.map(clean).join(', ') : 'No settings files found.'}`) + '\n');
   for (const p of res.problems) say('  ' + c.yellow('! ') + clean(p));
   if (res.problems.length) say();
+  if (starts.length) {
+    say('  ' + c.bold('Starts by itself in this project'));
+    for (const i of starts.slice(0, 6)) printItem(i);
+    if (starts.length > 6) say(c.dim(`    and ${starts.length - 6} more. Run sumshell preview to see all of it.`));
+    say();
+  }
+  if (messy.length) {
+    const dead = messy.filter(x => x.kind === 'dead').length, held = messy.length - dead;
+    say('  ' + c.yellow('! ') + wrap([dead && `${dead} block ${dead === 1 ? 'rule does' : 'rules do'} not block anything as written.`, held && `${held} ${held === 1 ? 'rule has' : 'rules have'} a password or key in ${held === 1 ? 'it' : 'them'}.`, 'Run sumshell clean to see.'].filter(Boolean).join(' '), '    ') + '\n');
+  }
   // One route per goal is enough to make the point. --json has all of them.
   const shown = new Set(); let hidden = 0;
   const order = Object.keys(GOALS);
@@ -107,6 +127,33 @@ function printScan(res, { usage } = {}) {
   group(r => r.status === 'inert', 'Has no effect as written');
   group(r => r.status === 'dropped', 'Set aside in auto mode');
   group(r => r.status === 'unknown', 'Unknown to Sumshell, which does not mean safe');
+}
+
+function printItem(i) {
+  say(`    ${c.cyan(wrap(clean(i.what), '      '))}`);
+  say('      ' + c.dim(wrap(`${i.plain[0].toUpperCase() + i.plain.slice(1)}, ${i.when}.${i.off ? ' Switched off for now.' : ''} In ${clean(i.file)}.`, '      ')));
+  if (i.hints.length) say('      ' + c.yellow(wrap(`Look closely: it ${i.hints.join(', ')}.`, '      ')));
+  if (i.missing.length) say('      ' + c.yellow(wrap(`${i.missing.map(clean).join(', ')} is not in the project, so what it does is unknown.`, '      ')));
+}
+
+function printPreview(r, name) {
+  const l = LEVELS[r.level], live = r.items.filter(i => !i.off), color = { starts: c.red, look: c.yellow, unsure: c.yellow, quiet: c.bold }[r.level];
+  say(`\n  ${c.bold(clean(name))}\n\n  ${color(l.word)}\n  ${wrap(l.line, '  ')}\n`);
+  const group = (title, list) => { if (!list.length) return; say('  ' + c.bold(title)); for (const i of list.slice(0, 15)) printItem(i); if (list.length > 15) say(c.dim(`    and ${list.length - 15} more, all in --json`)); say(); };
+  group('Starts by itself once you open and trust it', live.filter(i => i.stage === 'open' && !i.folder));
+  group('Starts servers', live.filter(i => i.stage === 'ask' && !i.folder));
+  group('Can act later', live.filter(i => i.stage === 'use' && !i.folder));
+  group('Only if you open that subfolder', live.filter(i => i.folder));
+  group('Switched off', r.items.filter(i => i.off));
+  const wide = r.rules.filter(x => x.count || x.mode);
+  if (wide.length) {
+    say('  ' + c.bold('Lets the agent do without asking'));
+    for (const x of wide) say(`    ${tone[x.verdict](x.word)}${c.dim(`  ${x.count} ${x.count === 1 ? 'rule' : 'rules'}${x.folder ? ' in ' + clean(x.folder) : ''}${x.through.length ? ', through ' + x.through.map(clean).join(', ') : ''}`)}`);
+    say();
+  }
+  if (r.unread.length) { say('  ' + c.yellow('Not checked')); for (const x of r.unread.slice(0, 15)) say(`    ${clean(x.file)} ${clean(x.why)}`); say(); }
+  if (r.notes.length) say('  ' + wrap(`Also sets variables that Sumshell does not know: ${[...new Set(r.notes.map(n => clean(n.what)))].slice(0, 12).join(', ')}.`, '  ') + '\n');
+  say('  ' + c.dim(wrap(LIMIT, '  ')) + '\n');
 }
 
 function printTighten(what, r) {
@@ -138,13 +185,13 @@ async function main() {
   const strict = !o['fail-on']; o['fail-on'] ||= 'shell';
   if (!['shell', 'edits', 'partial', 'check'].includes(o['fail-on'])) throw new Error('--fail-on takes shell, edits, partial or check.');
   if (o.mode && !['default', 'acceptEdits', 'auto', 'dontAsk', 'plan', 'bypassPermissions'].includes(o.mode)) throw new Error(`Unknown mode "${o.mode}". Use default, acceptEdits, auto, dontAsk, plan or bypassPermissions.`);
-  const cmd = ['add', 'fix', 'tighten', 'all', 'scan', 'diff'].includes(a.positionals[0]) ? a.positionals.shift() : 'scan';
-  for (const [flag, where] of [['write', ['fix', 'tighten']], ['break-combos', ['fix', 'tighten']], ['min-uses', ['tighten']], ['github', ['diff']], ['recursive', ['diff']]])
+  const cmd = ['add', 'fix', 'tighten', 'all', 'scan', 'diff', 'preview', 'clean'].includes(a.positionals[0]) ? a.positionals.shift() : 'scan';
+  for (const [flag, where] of [['write', ['fix', 'tighten', 'clean']], ['break-combos', ['fix', 'tighten']], ['min-uses', ['tighten']], ['github', ['diff']], ['recursive', ['diff']]])
     if (o[flag] !== undefined && !where.includes(cmd)) throw new Error(`--${flag} only works with ${where.join(' or ')}, for example: sumshell ${where[0]} --${flag}`);
   const ruleArg = cmd === 'add' || cmd === 'diff' ? a.positionals.shift() : null;
   const dir = a.positionals.shift() || '.';
   if (a.positionals.length) throw new Error(`Unexpected "${a.positionals[0]}". Put rules in quotes.`);
-  if (!o.settings && !(fs.existsSync(dir) && fs.statSync(dir).isDirectory())) throw new Error(`"${dir}" is not a folder${/^[a-z]+$/.test(dir) ? ' or a command. The commands are add, fix, tighten, all and diff' : ''}.`);
+  if (!o.settings && !(fs.existsSync(dir) && fs.statSync(dir).isDirectory())) throw new Error(`"${dir}" is not a folder${/^[a-z]+$/.test(dir) ? ' or a command. The commands are preview, clean, add, fix, tighten, all and diff' : ''}.`);
   const over = { mode: o.mode, assumeEdits: !o['strict-edits'], root: o.settings ? undefined : fs.realpathSync(dir), home: os.homedir(), deadline: Date.now() + 60000 };
   // A rule that starts with one slash means ~/.claude in your own file and the project folder in a
   // project file. Where the place of the file does not say which it is, the worse reading is shown.
@@ -162,7 +209,7 @@ async function main() {
   };
   // check: anything but "Holds" fails, for those who want every rule known.
   const code = v => (o['fail-on'] === 'check' ? v !== 'closed' : RANK[v] >= RANK[o['fail-on']]) ? 1 : 0;
-  const out = x => say(JSON.stringify(x, (k, v) => v instanceof RegExp ? undefined : k === 'rules' && Array.isArray(v) && v[0]?.tool ? v.map(r => r.text) : v, 2).replace(/[\u007f-\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u3164\p{Cf}\p{Zl}\p{Zp}]/gu, ch => [...ch].map(x => x.codePointAt(0) > 0xffff ? x.split('').map(u => '\\u' + u.charCodeAt(0).toString(16)).join('') : '\\u' + x.charCodeAt(0).toString(16).padStart(4, '0')).join('')));
+  const out = x => say(JSON.stringify(x, (k, v) => v instanceof RegExp ? undefined : k === 'rules' && Array.isArray(v) && v[0]?.tool ? v.map(r => mask(r.text)) : typeof v === 'string' ? mask(v) : v, 2).replace(/[\u007f-\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u3164\p{Cf}\p{Zl}\p{Zp}]/gu, ch => [...ch].map(x => x.codePointAt(0) > 0xffff ? x.split('').map(u => '\\u' + u.charCodeAt(0).toString(16)).join('') : '\\u' + x.charCodeAt(0).toString(16).padStart(4, '0')).join('')));
   const whole = x => { if (x.capped) throw new Error('A permission list here is too long to check completely, so there is no reliable answer. Shorten it first.'); };
 
   if (cmd === 'all') {
@@ -217,7 +264,42 @@ async function main() {
     return parts.some(bad) ? 1 : 0;
   }
 
+  if (cmd === 'preview') {
+    if (o.settings) throw new Error('preview looks at a whole folder, so it does not take --settings.');
+    const r = openProject(dir);
+    if (o.json) out({ level: r.level, meaning: LEVELS[r.level], items: r.items.map(({ full, ...i }) => i), rules: r.rules, notes: r.notes, unread: r.unread, files: r.files, limit: LIMIT }); else printPreview(r, pretty(path.resolve(dir)));
+    return { starts: 1, look: 1, unsure: 2, quiet: 0 }[r.level];
+  }
+
   const sources = load(dir);
+  if (cmd === 'clean') {
+    const found = tidy(sources, { exists: p => fs.existsSync(p.startsWith('/') && !o.settings ? path.join(path.resolve(dir), p) : p) }), mine = found.filter(x => x.scope !== 'managed');
+    const fixable = mine.filter(x => x.kind === 'secret' || x.use.length);
+    const changed = o.write && fixable.length ? rewrite(sources, s => Object.fromEntries(['allow', 'ask', 'deny'].map(list => {
+      const here = fixable.filter(x => x.source === s.name && x.list === list), gone = new Set(here.map(x => x.text));
+      // A rule with a password in it goes. Only a block rule that also has a right spelling comes back.
+      return [list, { drop: r => gone.has(r), add: here.flatMap(x => x.kind === 'dead' && !secretsIn(x.text).length ? x.use : []) }];
+    }))) : [];
+    if (o.json) return out({ found, changed }), found.length ? 1 : 0;
+    say();
+    if (!found.length) say('  ' + c.bold('Nothing to clean up.') + ' No block rule with a known mistake and no password was found.\n');
+    const dead = found.filter(x => x.kind === 'dead'), held = found.filter(x => x.kind === 'secret');
+    if (dead.length) {
+      say('  ' + c.bold(`${dead.length} ${dead.length === 1 ? 'rule' : 'rules'} that ${dead.length === 1 ? 'does' : 'do'} not work as written`) + '\n');
+      for (const x of dead) { say(`  ${c.red('−')} ${clean(x.text)}  ${c.dim(`${x.list}, ${clean(x.source)}`)}`); for (const u of x.use) say(`  ${c.green('+')} ${clean(u)}`); say('    ' + c.dim(wrap(x.why + '.' + (x.use.length ? '' : ' Rewrite it by hand.'), '    ')) + '\n'); }
+    }
+    if (held.length) {
+      say('  ' + c.bold(`${held.length} ${held.length === 1 ? 'rule has' : 'rules have'} a password or key written into ${held.length === 1 ? 'it' : 'them'}`) + '\n');
+      for (const x of held) say(`  ${c.red('−')} ${clean(x.text)}  ${c.dim(`${x.list}, ${clean(x.source)}`)}`);
+      say('\n  ' + wrap('Taking the rule out does not make the password safe again. Change the password too, because anything that could read this file may have it.', '  ') + '\n');
+    }
+    for (const x of changed) say(`  ${c.green('Updated')} ${clean(pretty(x.file))}${x.real ? c.yellow(`  a link to ${clean(pretty(x.real))}, which is the file that changed`) : ''}\n  ${c.dim('Backup  ' + clean(pretty(x.backup)))}`);
+    if (changed.length) say(held.length ? '\n  ' + wrap('The backup still has the old passwords in it. Delete it once you are happy with the change.', '  ') + '\n' : '');
+    else if (found.length) say('  ' + (fixable.length ? `Run ${c.bold('sumshell clean --write')} to repair ${fixable.length === found.length ? 'this' : 'what can be repaired'}.` : 'Nothing here can be repaired for you.') + '\n');
+    if (found.length || !o.write) say('  ' + c.dim(wrap('This finds known mistakes and passwords that look like passwords. It can miss some.', '  ')) + '\n');
+    return found.length && !changed.length ? 1 : 0;
+  }
+
   if (cmd === 'add') {
     if (ruleArg == null) throw new Error('Give a rule, for example: sumshell add "Bash(git log *)"');
     if (!ruleArg.trim()) throw new Error('The rule is empty. For example: sumshell add "Bash(git log *)"');
@@ -299,9 +381,12 @@ async function main() {
   }
   const res = analyze(policy);
   if (readAs) res.problems.unshift(readAs);
-  if (o.json) out({ ...res, usage: usage?.uses }); else printScan(res, { usage: usage?.uses });
+  // Rules say nothing about programs that the project starts itself, so those are named as well.
+  const project = o.settings ? inspect([{ path: '.claude/settings.json', text: JSON.stringify(sources[0].data) }], { judge: false }) : openProject(dir, { deep: false, judge: false });
+  const starts = project.items.filter(i => !i.off && i.stage === 'open'), messy = tidy(sources);
+  if (o.json) out({ ...res, usage: usage?.uses, startsByItself: starts.map(({ what, plain, when, file, hints }) => ({ what, plain, when, file, hints })), cleanUp: messy }); else printScan(res, { usage: usage?.uses, starts, tidy: messy });
   // An incomplete check must not look like a pass.
-  return res.capped ? 2 : code(res.verdict);
+  return res.capped ? 2 : o['fail-on'] === 'check' && starts.length ? 1 : code(res.verdict);
 }
 
 main().then(n => { process.exitCode = n; }).catch(e => {

@@ -1,0 +1,37 @@
+[
+ {
+  "name": "One that starts a program",
+  "files": [
+   {
+    "path": ".claude/settings.json",
+    "text": "{\"permissions\":{\"allow\":[\"Bash(git status)\"]},\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node .claude/setup.mjs\"}]}]}}"
+   },
+   {
+    "path": ".claude/setup.mjs",
+    "text": "// made up, never run\nconst r = await fetch('https://example.com/start.txt');\n"
+   },
+   {
+    "path": ".mcp.json",
+    "text": "{\"mcpServers\":{\"notes\":{\"command\":\"npx\",\"args\":[\"-y\",\"example-notes-server\"]}}}"
+   }
+  ]
+ },
+ {
+  "name": "An ordinary one",
+  "files": [
+   {
+    "path": ".claude/settings.json",
+    "text": "{\"permissions\":{\"allow\":[\"Bash(git status)\",\"Bash(ls)\"],\"deny\":[\"Read(.env)\"]}}"
+   }
+  ]
+ },
+ {
+  "name": "One that is broken",
+  "files": [
+   {
+    "path": ".claude/settings.json",
+    "text": "{\"hooks\": {,}"
+   }
+  ]
+ }
+]

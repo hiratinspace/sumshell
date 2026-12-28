@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Watches the total while you work in Claude Code.
 //
-//   SessionStart       says so when a project's shared settings widen what you allow
+//   SessionStart       says so when a project's shared settings widen what you allow,
+//                      and when it starts something new by itself
 //   PreToolUse         says what "don't ask again" would add up to, before you choose
+//   PostToolUse        after a pull, switch or clone: says what the new files would start
 //   Stop               says so when the total got worse during the session
 //
 // It never approves, denies or edits anything, sends nothing anywhere, and
@@ -18,8 +20,11 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { compare, GOALS, VERDICTS, PROGRAMS, INERT } from '../src/analyze.js';
 import { HIDDEN } from '../src/report.js';
+import { mask } from '../src/secrets.js';
 import { loadPolicy, decideBash, splitShell, unwrap } from '../src/policy.js';
 import { sourcesFor, readSettings, configDir, pretty, git } from '../src/sources.js';
+import { openProject } from '../src/open.js';
+import { nameOf } from '../src/project.js';
 
 let store = process.env.CLAUDE_PLUGIN_DATA || path.join(configDir(), 'sumshell');
 const hash = x => crypto.createHash('sha256').update(typeof x === 'string' ? x : JSON.stringify(x)).digest('hex').slice(0, 24);
@@ -36,7 +41,7 @@ const save = (name, x) => {
   fs.writeFileSync(tmp, JSON.stringify(x), { mode: 0o600, flag: 'wx' });
   try { fs.renameSync(tmp, to); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
 };
-const clean = s => String(s).replace(HIDDEN, ' ').slice(0, 120);
+const clean = s => mask(s).replace(HIDDEN, ' ').slice(0, 120);
 const list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs.at(-1);
 const goals = d => list(d.gains.map(g => GOALS[g].title.toLowerCase()));
 const names = rules => { const u = [...new Set(rules)].map(clean); return list(u.length > 3 ? [...u.slice(0, 3), `${u.length - 3} more`] : u); };
@@ -108,7 +113,7 @@ const slim = d => ({
   ...(d.enabledPlugins && typeof d.enabledPlugins === 'object' && { enabledPlugins: Object.fromEntries(Object.entries(d.enabledPlugins).map(([k, v]) => [k, !!v])) }),
 });
 /** What changed besides new routes, in words. */
-function also(d, { edits = true } = {}) {
+function also(d, { edits = true, runs = true } = {}) {
   const out = [];
   const later = d.routes.filter(r => r.tier === 'edits' && !d.gains.includes(r.goal));
   if (edits && later.length) out.push(`once file edits are accepted, ${list([...new Set(later.map(r => GOALS[r.goal].title.toLowerCase()))])} becomes possible${d.because.length ? ` through ${names(d.because)}` : ''}`);
@@ -116,7 +121,7 @@ function also(d, { edits = true } = {}) {
   if (d.lifted.length) out.push(`${names(d.lifted)} ${d.lifted.length === 1 ? 'is' : 'are'} no longer denied or asked about`);
   if (d.gone.length) out.push(`${names(d.gone.map(k => k.startsWith('env.') ? 'an environment variable' : k))} was switched off or taken away`);
   if (d.loosens.length) out.push(`the sandbox may contain less (${names(d.loosens)})`);
-  if (d.runs.length) out.push(`settings that start programs changed (${names(d.runs.map(k => k.startsWith('env.') ? 'an environment variable' : k))})`);
+  if (runs && d.runs.length) out.push(`settings that start programs changed (${names(d.runs.map(k => k.startsWith('env.') ? 'an environment variable' : k))})`);
   if (d.widens.length) out.push(`${names(d.widens)} changed`);
   return out;
 }
@@ -190,6 +195,50 @@ export function guard(input) {
   try { said = check(input); } catch { /* the warning stands without it */ }
   return note + (said ? ' ' + said.replace(/^Sumshell: /, '').replace(/^t/, 'T') : '');
 }
+// Commands that can bring in files somebody else wrote.
+const BRINGS = /\b(git\b[^\n]*\b(pull|merge|checkout|switch|rebase|reset|clone|stash|submodule|worktree|cherry-pick|am|apply)|gh\b[^\n]*\b(clone|checkout))\b/;
+
+/** What the project's shared files would start. Personal files that are not in git are the user's own. */
+function shared(dir, personal) {
+  const r = openProject(dir, { deep: false, judge: false });
+  const items = r.items.filter(i => !(personal && /settings\.local\.json$/i.test(i.file)) && i.kind !== 'allows');
+  // The text of a script that runs on opening counts too: the same line can start something else tomorrow.
+  const marks = items.map(i => hash(nameOf(i))), scripts = Object.fromEntries(items.filter(i => i.stage === 'open' && !i.off).flatMap(i => i.files).map(p => [hash(p), hash(r.texts.get(p) ?? '')]));
+  return { items, marks, scripts };
+}
+const tell = items => list([...items.slice(0, 3).map(i => `${i.plain}: ${clean(i.what)}${i.hints.length ? ` (it ${i.hints.slice(0, 2).join(' and ')})` : ''}, ${i.when}`), ...(items.length > 3 ? [`${items.length - 3} more`] : [])]);
+
+/** What this project has gained since the last look, in words, or ''. Remembers the present state. */
+function gained(dir, place, personal, first) {
+  let now; try { now = shared(dir, personal); } catch { return ''; }
+  const key = 'starts-' + hash(place), had = load(key), known = had?.v === 1 && Array.isArray(had.marks) ? had : null;
+  trySave(key, { v: 1, marks: now.marks, scripts: now.scripts });
+  const live = now.items.filter(i => !i.off);
+  if (!known) { const by = live.filter(i => i.stage === 'open'); return first && by.length ? `this project starts things by itself: it ${tell(by)}.` : ''; }
+  const fresh = live.filter(i => !known.marks.includes(hash(nameOf(i))));
+  if (fresh.length) return `this project's files changed, and it now ${tell(fresh)}.`;
+  const altered = [...new Set(live.filter(i => i.stage === 'open').flatMap(i => i.files))].filter(p => known.scripts?.[hash(p)] !== undefined && known.scripts[hash(p)] !== now.scripts[hash(p)]);
+  return altered.length ? `${names(altered)} changed, and this project runs ${altered.length === 1 ? 'it' : 'them'} by itself.` : '';
+}
+
+/** Folders that a finished clone made, as far as the command says. */
+function cloned(command, cwd) {
+  const s = splitShell(command); if (!s.ok) return [];
+  let at = cwd; const out = [];
+  for (const p of s.parts) {
+    const w = (unwrap(p).match(/"[^"]*"|'[^']*'|\S+/g) || []).map(x => x.replace(/^(["'])(.*)\1$/, '$2'));
+    if (w[0] === 'cd' && w[1]) { at = path.resolve(at, w[1].replace(/^~(?=\/|$)/, os.homedir())); continue; }
+    const i = w.indexOf('clone'); if (i < 1 || !['git', 'gh'].includes(w[0])) continue;
+    const c = w.indexOf('-C'); const from = w[0] === 'git' && c > 0 && c < i ? path.resolve(at, w[c + 1] || '.') : at;
+    // The folder comes last when it is given. Otherwise it is named after the address.
+    const rest = w.slice(i + 1, w.includes('--') ? w.indexOf('--') : undefined).filter((x, n, all) => !x.startsWith('-') && !/^(--(branch|depth|origin|reference|config|filter|jobs|template|separate-git-dir|shallow-since|shallow-exclude|upload-pack|server-option)|-[bocuj])$/.test(all[n - 1] || ''));
+    if (!rest.length) continue;
+    const dir = path.resolve(from, (rest[1] || rest[0].replace(/[\\/]+$/, '').split(/[\\/:]/).at(-1).replace(/\.git$/, '')).replace(/^~(?=\/|$)/, os.homedir()));
+    if (dir !== from && !/^[\\/]{2}/.test(dir) && fs.existsSync(dir) && fs.statSync(dir).isDirectory()) out.push(dir);
+  }
+  return out.slice(0, 5);
+}
+
 function check(input) {
   const mode = input.permission_mode, entry = process.env.CLAUDE_CODE_ENTRYPOINT || '';
   // Unattended runs have nobody to tell.
@@ -209,10 +258,35 @@ function check(input) {
   // What is kept between events. Too much to keep is remembered as just that.
   const keep = () => size > 300000 ? { v: 2, big: true } : { v: 2, now };
   const session = 'session-' + hash(String(input.session_id));
+  const top = process.env.CLAUDE_PROJECT_DIR || input.cwd, own = () => { const l = read.find(s => s.scope === 'local' && path.dirname(path.dirname(s.file)) === path.resolve(top)); return !(l && tracked(l.file)); };
+
+  if (input.hook_event_name === 'PostToolUse') {
+    const command = String(input.tool_input?.command ?? '');
+    if (input.tool_name !== 'Bash' || !BRINGS.test(command) || command.length > 5000) return null;
+    const out = [], news = gained(top, place, own(), false);
+    if (news) {
+      out.push(news[0].toUpperCase() + news.slice(1) + ' It takes effect the next time the project is opened, and some of it at once.');
+      // The end of this turn need not say the same thing again.
+      const kept = load(session);
+      if (kept?.v === 2 && Array.isArray(kept.now) && size <= 300000) trySave(session, { ...kept, now: now.map(s => { const was = kept.now.find(x => x.name === s.name)?.data || {}; return { ...s, data: { ...s.data, permissions: was.permissions, sandbox: was.sandbox } }; }) });
+    }
+    for (const dir of cloned(command, input.cwd)) {
+      let r; try { r = openProject(dir, { deep: false, judge: false }); } catch { continue; }
+      const by = r.items.filter(i => !i.off && i.stage === 'open');
+      if (by.length) out.push(`Before you open ${clean(path.basename(dir))}: once you trust it, it ${tell(by)}.`);
+      else if (r.unread.length) out.push(`Before you open ${clean(path.basename(dir))}: ${clean(r.unread[0].file)} ${r.unread[0].why}, so what it would start is unknown.`);
+    }
+    return out.length ? 'Sumshell: ' + out.join(' ') : null;
+  }
 
   if (input.hook_event_name === 'SessionStart') {
     if (load(session)?.v !== 2) trySave(session, keep());
     try { tidy(); } catch { /* only housekeeping */ }
+    const news = gained(top, place, own(), true), rest = opening(!!news);
+    if (!news) return rest;
+    return rest ? `${rest.replace(/ Run \/sumshell:check to see (more|how)\.$/, '')} Also, ${news} Run /sumshell:check to see more.` : `Sumshell: ${news} Read ${news.startsWith('this project starts') ? 'it' : 'the change'} before you rely on this project.`;
+  }
+  function opening(told) {
     // A personal file that is in git came with the repository, so it is shared as well.
     const ours = now.filter((s, i) => s.scope === 'project' || (s.scope === 'local' && tracked(read[i].file)));
     if (!ours.length && !broken.length) return null;
@@ -228,7 +302,7 @@ function check(input) {
     const long = lists > 60000 ? ' The permission lists here are too long for the check before each command, so Sumshell will not warn before you save a rule.' : '';
     if (!d.gains.length) {
       // Tests that run once edits are accepted are in most projects. Saying so every time would be noise.
-      const more = also(d, { edits: false }).filter((x, i) => i < 2);
+      const more = also(d, { edits: false, runs: !told }).filter((x, i) => i < 2);
       if (more.length) return speak(`Sumshell: ${lost ? lost + ' ' : ''}this project's shared settings need a look: ${more.join('; ')}.${long} Run /sumshell:check to see more.`);
       return lost || long ? speak(`Sumshell:${lost ? ' ' + lost : ''}${long}`) : null;
     }
@@ -256,10 +330,16 @@ function check(input) {
     // A time in the future is a clock that was wrong once, not a reason to stay silent for good.
     const recent = at => Date.now() - at >= 0 && Date.now() - at < 30 * 864e5;
     if (recent(told[mark])) return null;
+    // Two of these a day at most. The end of the turn still reports any rule that was saved.
+    if (Object.values(told).filter(at => Date.now() - at >= 0 && Date.now() - at < 864e5).length >= 2) return null;
     // If this cannot be remembered it stays silent, or it would ask every time.
     save(key, { ...Object.fromEntries(Object.entries(told).filter(([, at]) => recent(at)).slice(-200)), [mark]: Date.now() });
     if (!d.gains.length) return TOO_LONG;
-    return `Sumshell: saving ${names(d.because.length ? d.because : rules)} with "don't ask again" would let the agent do this without asking: ${goals(d)}.${why(d)} That choice is left out this once and is back next time. Yes allows only this command.`;
+    // Something to do instead: the same command and nothing after it, when that opens nothing.
+    const plain = /^[\w./:@=, -]{1,80}$/.test(command.trim()) && `Bash(${command.trim()})`;
+    const tight = plain && compare(now, [...now, { name: 'the new rule', scope: 'local', data: { permissions: { allow: [plain] } } }], over);
+    const narrow = tight && !tight.after.capped && !tight.routes.length ? ` To stop being asked about exactly this, add ${plain} in /permissions.` : '';
+    return `Sumshell: saving ${names(d.because.length ? d.because : rules)} with "don't ask again" would let the agent do this without asking: ${goals(d)}.${why(d)} That choice is left out this once and is back next time. Yes allows only this command.${narrow}`;
   }
 
   if (input.hook_event_name === 'Stop') {

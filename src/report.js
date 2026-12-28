@@ -2,10 +2,10 @@
 // person opening it, so nothing here may let that text act as markup or as a
 // workflow command.
 import { GOALS, VERDICTS } from './analyze.js';
+import { mask, HIDDEN } from './secrets.js';
 
-/** Characters that cannot be seen, or that change how the text around them is shown. */
-export const HIDDEN = /[\u0000-\u001f\u007f-\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u3164\p{Cf}\p{Zl}\p{Zp}]/gu;
-const plain = s => String(s).replace(HIDDEN, ' ').replace(/##\[/g, '## [').slice(0, 300);
+export { HIDDEN };
+const plain = s => mask(s).replace(HIDDEN, ' ').replace(/##\[/g, '## [').slice(0, 300);
 const html = s => plain(s).replace(/[&<>"'`|*_[\]\\@#:.~$]/g, ch => `&#${ch.charCodeAt(0)};`);
 const code = s => `<code>${html(s)}</code>`;
 const list = xs => xs.slice(0, 15).map(code).join(', ') + (xs.length > 15 ? ` and ${xs.length - 15} more` : '');

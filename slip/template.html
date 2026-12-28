@@ -9,6 +9,7 @@
 body{margin:0;background:var(--ink);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3,p,ul,ol,pre{margin:0}ul,ol{padding:0;list-style:none}
 .in{max-width:1160px;margin:auto;padding-inline:28px}
+header .in{display:flex;flex-wrap:wrap;gap:6px 28px;align-items:baseline;justify-content:space-between}header a{color:#fff;font-weight:400;font-size:16px;text-underline-offset:4px;padding:6px 0}header a:focus-visible{outline-color:var(--gold)}
 header{padding:20px 0;color:var(--gold);border-bottom:1px solid #35407a;font-weight:600;font-size:20px}
 .top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:56px;align-items:start;padding-block:56px 80px}
 .ask{position:sticky;top:28px;color:#fff}
@@ -56,7 +57,7 @@ footer{background:var(--ink);color:#d5d9ee;padding:0 0 56px;font-size:15px}foote
 @media(max-width:900px){.add .in{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:minmax(0,1fr);gap:36px;padding-top:28px}.ask{position:static}}
 @media(max-width:640px){.in{padding-inline:20px}.pad{padding:22px 20px}.top{padding-bottom:48px}.verdict{grid-template-columns:1fr}.verdict>div,.verdict>div+div{padding:14px 20px}.steps{grid-template-columns:1fr;gap:24px}.tear .main{width:100%}}
 </style></head><body>
-<header><div class="in">Sumshell</div></header>
+<header><div class="in"><span>Sumshell</span><a href="/">Check a project before you open it</a></div></header>
 <main>
 <div class="in top">
 <section class="ask">
