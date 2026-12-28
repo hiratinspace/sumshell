@@ -216,7 +216,8 @@ async function main() {
   };
   // check: anything but "Holds" fails, for those who want every rule known.
   const code = v => (o['fail-on'] === 'check' ? v !== 'closed' : RANK[v] >= RANK[o['fail-on']]) ? 1 : 0;
-  const out = (x, strict = false) => say(JSON.stringify(x, (k, v) => v instanceof RegExp ? undefined : k === 'rules' && Array.isArray(v) && v[0]?.tool ? v.map(r => mask(r.text)) : typeof v === 'string' ? mask(v, { strict }) : v, 2).replace(/[\u007f-\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u3164\p{Cf}\p{Zl}\p{Zp}]/gu, ch => [...ch].map(x => x.codePointAt(0) > 0xffff ? x.split('').map(u => '\\u' + u.charCodeAt(0).toString(16)).join('') : '\\u' + x.charCodeAt(0).toString(16).padStart(4, '0')).join('')));
+  // What a project starts was masked when it was read, in the way that keeps commands visible.
+  const out = (x, strict = false, seen = new Set((x?.startsByItself || []).flatMap(i => [i.what, i.plain, i.when]))) => say(JSON.stringify(x, (k, v) => v instanceof RegExp ? undefined : k === 'rules' && Array.isArray(v) && v[0]?.tool ? v.map(r => mask(r.text, { strict })) : typeof v === 'string' ? mask(v, { strict: strict || seen.has(v) }) : v, 2).replace(/[\u007f-\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u3164\p{Cf}\p{Zl}\p{Zp}]/gu, ch => [...ch].map(x => x.codePointAt(0) > 0xffff ? x.split('').map(u => '\\u' + u.charCodeAt(0).toString(16)).join('') : '\\u' + x.charCodeAt(0).toString(16).padStart(4, '0')).join('')));
   const whole = x => { if (x.capped) throw new Error('A permission list here is too long to check completely, so there is no reliable answer. Shorten it first.'); };
 
   if (cmd === 'all') {
@@ -250,20 +251,20 @@ async function main() {
       say(parts.length ? `Checked ${parts.length} ${parts.length === 1 ? 'folder' : 'folders'}.` : 'No committed Claude settings.');
       return parts.some(bad) ? 1 : 0;
     }
-    if (o.json) return out(parts.map(({ folder, d, files }) => ({ folder, files: files.map(({ file, why }) => ({ file, why })), protectionsLost: d.gone, worse: d.worse, before: d.before.verdict, after: d.after.verdict, gains: d.gains, because: d.because, more: d.more, hidden: d.hidden, loosens: d.loosens, unsure: d.unsure, added: d.added, removed: d.removed, lifted: d.lifted, runs: d.runs, widens: d.widens, problems: d.after.problems, newProblems: d.problems, routes: d.routes }))), parts.some(bad) ? 1 : 0;
+    if (o.json) return out(parts.map(({ folder, d, files }) => ({ folder, files: files.map(({ file, why }) => ({ file, why })), protectionsLost: d.gone, worse: d.worse, before: d.before.verdict, after: d.after.verdict, gains: d.gains, because: d.because, more: d.more, hidden: d.hidden, loosens: d.loosens, unsure: d.unsure, added: d.added, removed: d.removed, lifted: d.lifted, runs: d.runs, widens: d.widens, problems: d.after.problems, newProblems: d.problems, routes: d.routes })), true), parts.some(bad) ? 1 : 0;
     if (!parts.length) say('\n  No committed Claude settings, now or then.\n');
     for (const { folder, d, files } of parts) {
-      say(`\n  ${tone[d.before.verdict](VERDICTS[d.before.verdict].word)}${d.before.verdict === d.after.verdict ? '' : ` ${c.dim('→')} ${tone[d.after.verdict](VERDICTS[d.after.verdict].word)}`}  ${c.dim(`since ${clean(ruleArg)}${folder === '.' ? '' : ' in ' + clean(folder)}`)}\n`);
-      for (const r of d.added) say(`  ${c.red('+')} ${clean(r)}${d.unsure.includes(r) ? c.dim('  cannot judge') : d.more.includes(r) ? c.yellow('  opens another route') : ''}`);
-      for (const r of d.removed) say(`  ${c.green('−')} ${clean(r)}`);
-      for (const r of d.lifted) say(`  ${c.red('−')} ${clean(r)} ${c.dim('no longer denied or asked about')}`);
-      for (const r of d.hidden) say(`  ${c.yellow('!')} ${clean(r)} is held back only by a narrower deny or ask rule. That is easy to get around.`);
-      for (const k of d.gone) say(`  ${c.yellow('!')} ${clean(k)} was taken away or switched. It protected something.`);
-      for (const x of files) say(`  ${c.yellow('!')} ${clean(x.file)} ${clean(x.why)}. Read it by hand.`);
-      for (const k of d.loosens) say(`  ${c.yellow('!')} ${clean(k)} changed. The sandbox may contain less than before.`);
-      for (const k of d.runs) say(`  ${c.yellow('!')} ${clean(k)} changed. It can start programs, so read it by hand.`);
+      say(`\n  ${tone[d.before.verdict](VERDICTS[d.before.verdict].word)}${d.before.verdict === d.after.verdict ? '' : ` ${c.dim('→')} ${tone[d.after.verdict](VERDICTS[d.after.verdict].word)}`}  ${c.dim(`since ${theirs(ruleArg)}${folder === '.' ? '' : ' in ' + theirs(folder)}`)}\n`);
+      for (const r of d.added) say(`  ${c.red('+')} ${theirs(r)}${d.unsure.includes(r) ? c.dim('  cannot judge') : d.more.includes(r) ? c.yellow('  opens another route') : ''}`);
+      for (const r of d.removed) say(`  ${c.green('−')} ${theirs(r)}`);
+      for (const r of d.lifted) say(`  ${c.red('−')} ${theirs(r)} ${c.dim('no longer denied or asked about')}`);
+      for (const r of d.hidden) say(`  ${c.yellow('!')} ${theirs(r)} is held back only by a narrower deny or ask rule. That is easy to get around.`);
+      for (const k of d.gone) say(`  ${c.yellow('!')} ${theirs(k)} was taken away or switched. It protected something.`);
+      for (const x of files) say(`  ${c.yellow('!')} ${theirs(x.file)} ${theirs(x.why)}. Read it by hand.`);
+      for (const k of d.loosens) say(`  ${c.yellow('!')} ${theirs(k)} changed. The sandbox may contain less than before.`);
+      for (const k of d.runs) say(`  ${c.yellow('!')} ${theirs(k)} changed. It can start programs, so read it by hand.`);
       for (const k of d.widens) say(`  ${c.yellow('!')} ${k} changed. It can widen access, so read it by hand.`);
-      for (const p of d.after.problems) say(`  ${c.yellow('!')} ${clean(p)}`);
+      for (const p of d.after.problems) say(`  ${c.yellow('!')} ${theirs(p)}`);
       say();
       if (d.routes.length) { say('  ' + c.red('Newly possible: ') + d.routes.map(r => GOALS[r.goal].title.toLowerCase() + (r.tier === 'edits' ? ' once edits are accepted' : '')).join(', ') + '\n'); d.routes.forEach(printRoute); }
       else say('  ' + (d.worse ? c.yellow('The total got worse.') : bad({ d, files }) ? c.yellow('No new route was found, but the changes above need a person.') : c.green('No new route was found.')) + '\n');

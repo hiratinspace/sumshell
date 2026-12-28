@@ -5,7 +5,8 @@ import { GOALS, VERDICTS } from './analyze.js';
 import { mask, HIDDEN } from './secrets.js';
 
 export { HIDDEN };
-const plain = s => mask(s).replace(HIDDEN, ' ').replace(/##\[/g, '## [').slice(0, 300);
+// Strict: a command must not be able to pass for a password and vanish from the review.
+const plain = s => mask(s, { strict: true }).replace(HIDDEN, ' ').replace(/##\[/g, '## [').slice(0, 300);
 const html = s => plain(s).replace(/[&<>"'`|*_[\]\\@#:.~$]/g, ch => `&#${ch.charCodeAt(0)};`);
 const code = s => `<code>${html(s)}</code>`;
 const list = xs => xs.slice(0, 15).map(code).join(', ') + (xs.length > 15 ? ` and ${xs.length - 15} more` : '');

@@ -214,7 +214,7 @@ export function inspect(files, { all, problems = [], judge = true } = {}) {
     }
     if (judge && settings.some(s => s.data.permissions || s.data.sandbox)) {
       const res = analyze(loadPolicy(settings, { root: '/project', home: '/home/you', assumeEdits: true, deadline: Date.now() + 5000 }));
-      rules.push({ folder, verdict: res.capped ? 'check' : res.verdict, capped: !!res.capped, word: VERDICTS[res.verdict].word, count: res.rules.length, why: res.routes.find(r => r.why && !r.guess)?.why || '', through: [...new Set(res.routes.filter(r => !r.guess).flatMap(r => r.rules.map(x => x.text)))].slice(0, 5).map(mask), mode: res.modeSet ? res.mode : '' });
+      rules.push({ folder, verdict: res.capped ? 'check' : res.verdict, capped: !!res.capped, word: VERDICTS[res.verdict].word, count: res.rules.length, why: res.routes.find(r => r.why && !r.guess)?.why || '', through: [...new Set(res.routes.filter(r => !r.guess).flatMap(r => r.rules.map(x => x.text)))].slice(0, 5).map(t => mask(t, { strict: true })), mode: res.modeSet ? res.mode : '' });
       if (res.capped) bad(settings[0].name, 'has a permission list too long to check completely');
     }
   }
