@@ -433,3 +433,18 @@ export function rewrite(sources, what) {
   return plan.map(p => { const real = fs.realpathSync(p.file); return { file: p.file, removed: p.count, backup: p.backup, ...(real !== fs.realpathSync(path.dirname(p.file)) + path.sep + path.basename(p.file) && { real }) }; });
 }
 export { loadPolicy };
+
+/** Git answers whether a personal settings file came with the repository. It starts nothing else. */
+export function tracked(file) {
+  // Asked from the project folder, never from inside .claude: files laid out there like a
+  // repository of their own would otherwise answer for it.
+  const root = path.dirname(path.dirname(file)), name = path.join(path.basename(path.dirname(file)), path.basename(file));
+  // No .git here or above: plainly no repository. Anything less plain counts as shared.
+  let at = root, repo = false;
+  for (let i = 0; i < 64 && !repo; i++) { repo = fs.existsSync(path.join(at, '.git')); if (path.dirname(at) === at) break; at = path.dirname(at); }
+  if (!repo) return false;
+  try { if (git(root, 'rev-parse', '--is-inside-work-tree').stdout.trim() !== 'true') return true; } catch { return true; }
+  // Only a clean "not in git" counts as personal. A .claude that is a link in git, or any answer
+  // git could not give, counts as shared.
+  try { return git(root, 'ls-files', '--error-unmatch', '--', ':(icase,literal)' + name.split(path.sep).join('/')).status !== 1 || /^120000 /m.test(git(root, 'ls-files', '-s', '--', ':(icase,literal)' + path.dirname(name)).stdout); } catch { return true; }
+}

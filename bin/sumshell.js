@@ -5,7 +5,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { analyze, fix, whatIf, compare, RANK, GOALS, VERDICTS } from '../src/analyze.js';
 import { loadPolicy, parseRule } from '../src/policy.js';
-import { sourcesFor, readSettings, findProjects, countUsage, readHistory, removeRules, rewrite, committed, pretty, configDir } from '../src/sources.js';
+import { sourcesFor, readSettings, findProjects, countUsage, readHistory, removeRules, rewrite, committed, pretty, configDir, tracked } from '../src/sources.js';
 import { tighten, REASONS } from '../src/tighten.js';
 import { openProject } from '../src/open.js';
 import { inspect, LEVELS, LIMIT, NEXT, RULES } from '../src/project.js';
@@ -57,8 +57,10 @@ const tone = { shell: c.red, edits: c.yellow, partial: c.yellow, boxed: c.cyan, 
 // Rule text comes from files other people may have written. Never let it drive the terminal.
 const shown = ch => ch === '\n' ? '↵' : ch.codePointAt(0) > 0xffff ? `\\u{${ch.codePointAt(0).toString(16)}}` : `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`;
 // Nor print a password that someone saved inside a rule.
-// Rules from a project's shared settings, which someone else may have written.
+// Rules that someone else may have written: a project's shared settings, a personal file that came
+// with the repository, or a file from an unknown place. With and without the spaces around them.
 const foreign = new Set();
+const note = sources => { for (const x of sources) if (x.scope === 'project' || x.unknown || (x.scope === 'local' && tracked(x.file))) for (const list of ['allow', 'ask', 'deny']) for (const r of [].concat(x.data?.permissions?.[list] ?? [])) if (typeof r === 'string') foreign.add(r).add(r.trim()); return sources; };
 const clean = s => mask(s, { strict: foreign.has(s) }).replace(HIDDEN, shown);
 // For a project someone else made: what it runs must stay visible.
 const theirs = s => mask(s, { strict: true }).replace(HIDDEN, shown);
@@ -205,7 +207,7 @@ async function main() {
   // A rule that starts with one slash means ~/.claude in your own file and the project folder in a
   // project file. Where the place of the file does not say which it is, the worse reading is shown.
   let readAs = '';
-  const load = d => {
+  const load = d => note(find(d)), find = d => {
     if (!o.settings) return sourcesFor(d, { user: !o['no-user'] });
     const file = path.resolve(o.settings), inside = (f, dir) => f.startsWith(dir + path.sep);
     const known = inside(file, path.resolve(configDir())) ? 'user' : /managed-settings\.json$/.test(file) ? 'managed' : path.basename(path.dirname(file)) === '.claude' ? (path.basename(file) === 'settings.local.json' ? 'local' : path.basename(file) === 'settings.json' ? 'project' : '') : '';
@@ -214,7 +216,7 @@ async function main() {
     const rank = x => RANK[analyze(loadPolicy([x], over)).verdict], other = { ...s, scope: 'project' };
     if (rank(other) > rank(s)) { readAs = 'Read as a project file, where it comes out worse than as your own user file. A rule that starts with one slash means the project folder there.'; return [other]; }
     if (rank(s) > rank(other)) readAs = 'Read as your own user file, where it comes out worse than as a project file. A mode set here counts, and a rule that starts with one slash means ~/.claude.';
-    return [s];
+    return [{ ...s, unknown: true }];
   };
   // check: anything but "Holds" fails, for those who want every rule known.
   const code = v => (o['fail-on'] === 'check' ? v !== 'closed' : RANK[v] >= RANK[o['fail-on']]) ? 1 : 0;
@@ -285,6 +287,8 @@ async function main() {
   // Where a path in a rule starts: ~/.claude for your own file, the project folder for a project file.
   const there = (p, src) => { const at = path.dirname(src.file); return !/^(~|\/\/)/.test(p) && fs.existsSync(path.join(src.scope === 'user' ? (o.settings ? at : configDir()) : o.settings && path.basename(at) !== '.claude' ? at : o.settings ? path.dirname(at) : path.resolve(dir), p)); };
   if (cmd === 'clean') {
+    // This command points out passwords, so here every one it knows is hidden, whoever wrote the rule.
+    foreign.clear();
     const found = tidy(sources, { exists: there }), mine = found.filter(x => x.scope !== 'managed');
     const fixable = mine.filter(x => x.list === 'allow' ? x.kind === 'secret' : x.use.length && !secretsIn(x.text).length);
     const changed = o.write && fixable.length ? rewrite(sources, s => Object.fromEntries(['allow', 'ask', 'deny'].map(list => {
@@ -313,8 +317,6 @@ async function main() {
     if (found.length || !o.write) say('  ' + c.dim(wrap('This finds known mistakes and passwords that look like passwords. It can miss some.', '  ')) + '\n');
     return found.length > (changed.length ? fixable.length : 0) ? 1 : 0;
   }
-
-  for (const x of sources) if (x.scope === 'project') for (const list of ['allow', 'ask', 'deny']) for (const r of [].concat(x.data?.permissions?.[list] ?? [])) if (typeof r === 'string') foreign.add(r);
 
   if (cmd === 'add') {
     if (ruleArg == null) throw new Error('Give a rule, for example: sumshell add "Bash(git log *)"');

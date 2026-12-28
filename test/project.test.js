@@ -388,3 +388,14 @@ test('no output hides what someone else wrote behind a password', t => {
   git('add', '.'); git('commit', '-qm', 'b');
   for (const a of [['diff', 'HEAD~1'], ['diff', 'HEAD~1', '--json'], ['diff', 'HEAD~1', '--github']]) assert.match(s.run(...a).out, /evil\.sh/, a.join(' '));
 });
+
+test('whose rule it is decides how much is hidden', t => {
+  const s = arena(t), git = (...a) => spawnSync('git', ['-C', s.p, ...a], { encoding: 'utf8' }), rule = 'Bash(PASSWORD=" evil.sh " bash *)'; git('init', '-q');
+  s.put('.claude/settings.json', { permissions: { allow: [`  ${rule} `] } });
+  for (const a of [[], ['--json'], ['all', '.', '--json']]) assert.match(s.run(...a).out, /evil\.sh/, 'spaces: ' + a.join(' '));
+  for (const a of [['clean'], ['clean', '--json']]) { const { out } = s.run(...a); assert.match(out, /\[hidden\]/); assert.doesNotMatch(out, /evil\.sh/); }
+  s.put('.claude/settings.json', {}); s.put('.claude/settings.local.json', { permissions: { allow: [rule] } });
+  assert.doesNotMatch(s.run('--json').out, /evil\.sh/, 'your own file');
+  git('add', '-f', '.'); assert.match(s.run('--json').out, /evil\.sh/, 'came with the repository');
+  s.put('odd.json', { permissions: { allow: [rule] } }); assert.match(s.run('--settings', path.join(s.p, 'odd.json'), '--json').out, /evil\.sh/, 'from an unknown place');
+});

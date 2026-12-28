@@ -22,7 +22,7 @@ import { compare, GOALS, VERDICTS, PROGRAMS, INERT } from '../src/analyze.js';
 import { HIDDEN } from '../src/report.js';
 import { mask, secretsIn } from '../src/secrets.js';
 import { loadPolicy, decideBash, splitShell, unwrap } from '../src/policy.js';
-import { sourcesFor, readSettings, configDir, pretty, git } from '../src/sources.js';
+import { sourcesFor, readSettings, configDir, pretty, tracked } from '../src/sources.js';
 import { openProject } from '../src/open.js';
 import { nameOf } from '../src/project.js';
 
@@ -82,21 +82,6 @@ function isOwn(command) {
   const s = splitShell(command), m = s.ok && s.parts.length === 1 && !s.redirects.length && /^node\s+(?:"([^"]+)"|'([^']+)'|(\S+))(?:\s|$)/.exec(s.parts[0]);
   if (!m) return false;
   try { return fs.realpathSync(m[1] || m[2] || m[3]) === fs.realpathSync(fileURLToPath(new URL('../bin/sumshell.js', import.meta.url))); } catch { return false; }
-}
-
-/** Git answers whether a personal settings file came with the repository. It starts nothing else. */
-function tracked(file) {
-  // Asked from the project folder, never from inside .claude: files laid out there like a
-  // repository of their own would otherwise answer for it.
-  const root = path.dirname(path.dirname(file)), name = path.join(path.basename(path.dirname(file)), path.basename(file));
-  // No .git here or above: plainly no repository. Anything less plain counts as shared.
-  let at = root, repo = false;
-  for (let i = 0; i < 64 && !repo; i++) { repo = fs.existsSync(path.join(at, '.git')); if (path.dirname(at) === at) break; at = path.dirname(at); }
-  if (!repo) return false;
-  try { if (git(root, 'rev-parse', '--is-inside-work-tree').stdout.trim() !== 'true') return true; } catch { return true; }
-  // Only a clean "not in git" counts as personal. A .claude that is a link in git, or any answer
-  // git could not give, counts as shared.
-  try { return git(root, 'ls-files', '--error-unmatch', '--', ':(icase,literal)' + name.split(path.sep).join('/')).status !== 1 || /^120000 /m.test(git(root, 'ls-files', '-s', '--', ':(icase,literal)' + path.dirname(name)).stdout); } catch { return true; }
 }
 
 // Settings can hold secrets, for example in env. Keep what decides permissions as it is, and of
