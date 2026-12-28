@@ -382,6 +382,8 @@ test('no output hides what someone else wrote behind a password', t => {
   git('init', '-q'); s.put('.claude/settings.json', {}); git('add', '.'); git('commit', '-qm', 'a');
   s.put('.claude/settings.json', { ...start(cmd), permissions: { allow: [tricky] } });
   for (const a of [[], ['--json'], ['preview', '.'], ['preview', '.', '--json']]) assert.match(s.run(...a).out, /sh evil\.sh/, a.join(' '));
+  s.put('.claude/settings.json', { permissions: { allow: [tricky] } }); for (const a of [[], ['--json'], ['fix'], ['fix', '--json']]) assert.match(s.run(...a).out, /evil\.sh/, 'rules: ' + a.join(' '));
+  s.put('.claude/settings.json', { ...start(cmd), permissions: { allow: [tricky] } });
   const [r] = inspect(settings({ permissions: { allow: [tricky] } })).rules; assert.match(r.through.join(), /evil\.sh/);
   git('add', '.'); git('commit', '-qm', 'b');
   for (const a of [['diff', 'HEAD~1'], ['diff', 'HEAD~1', '--json'], ['diff', 'HEAD~1', '--github']]) assert.match(s.run(...a).out, /evil\.sh/, a.join(' '));

@@ -57,7 +57,9 @@ const tone = { shell: c.red, edits: c.yellow, partial: c.yellow, boxed: c.cyan, 
 // Rule text comes from files other people may have written. Never let it drive the terminal.
 const shown = ch => ch === '\n' ? '↵' : ch.codePointAt(0) > 0xffff ? `\\u{${ch.codePointAt(0).toString(16)}}` : `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`;
 // Nor print a password that someone saved inside a rule.
-const clean = s => mask(s).replace(HIDDEN, shown);
+// Rules from a project's shared settings, which someone else may have written.
+const foreign = new Set();
+const clean = s => mask(s, { strict: foreign.has(s) }).replace(HIDDEN, shown);
 // For a project someone else made: what it runs must stay visible.
 const theirs = s => mask(s, { strict: true }).replace(HIDDEN, shown);
 const say = (...x) => console.log(...x);
@@ -217,7 +219,7 @@ async function main() {
   // check: anything but "Holds" fails, for those who want every rule known.
   const code = v => (o['fail-on'] === 'check' ? v !== 'closed' : RANK[v] >= RANK[o['fail-on']]) ? 1 : 0;
   // What a project starts was masked when it was read, in the way that keeps commands visible.
-  const out = (x, strict = false, seen = new Set((x?.startsByItself || []).flatMap(i => [i.what, i.plain, i.when]))) => say(JSON.stringify(x, (k, v) => v instanceof RegExp ? undefined : k === 'rules' && Array.isArray(v) && v[0]?.tool ? v.map(r => mask(r.text, { strict })) : typeof v === 'string' ? mask(v, { strict: strict || seen.has(v) }) : v, 2).replace(/[\u007f-\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u3164\p{Cf}\p{Zl}\p{Zp}]/gu, ch => [...ch].map(x => x.codePointAt(0) > 0xffff ? x.split('').map(u => '\\u' + u.charCodeAt(0).toString(16)).join('') : '\\u' + x.charCodeAt(0).toString(16).padStart(4, '0')).join('')));
+  const out = (x, strict = false, seen = new Set((x?.startsByItself || []).flatMap(i => [i.what, i.plain, i.when]))) => say(JSON.stringify(x, (k, v) => v instanceof RegExp ? undefined : k === 'rules' && Array.isArray(v) && v[0]?.tool ? v.map(r => mask(r.text, { strict: strict || foreign.has(r.text) })) : typeof v === 'string' ? mask(v, { strict: strict || seen.has(v) || foreign.has(v) }) : v, 2).replace(/[\u007f-\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u3164\p{Cf}\p{Zl}\p{Zp}]/gu, ch => [...ch].map(x => x.codePointAt(0) > 0xffff ? x.split('').map(u => '\\u' + u.charCodeAt(0).toString(16)).join('') : '\\u' + x.charCodeAt(0).toString(16).padStart(4, '0')).join('')));
   const whole = x => { if (x.capped) throw new Error('A permission list here is too long to check completely, so there is no reliable answer. Shorten it first.'); };
 
   if (cmd === 'all') {
@@ -311,6 +313,8 @@ async function main() {
     if (found.length || !o.write) say('  ' + c.dim(wrap('This finds known mistakes and passwords that look like passwords. It can miss some.', '  ')) + '\n');
     return found.length > (changed.length ? fixable.length : 0) ? 1 : 0;
   }
+
+  for (const x of sources) if (x.scope === 'project') for (const list of ['allow', 'ask', 'deny']) for (const r of [].concat(x.data?.permissions?.[list] ?? [])) if (typeof r === 'string') foreign.add(r);
 
   if (cmd === 'add') {
     if (ruleArg == null) throw new Error('Give a rule, for example: sumshell add "Bash(git log *)"');
