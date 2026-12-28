@@ -46,9 +46,9 @@ export function secretsIn(text, { strict = false } = {}) {
 }
 
 /** The text with every secret replaced. Safe to print. What is too long to look through is cut off, and says so.
- * strict: false hides more, for a person's own rules, where nobody is trying to hide a command.
+ * strict: for commands that someone else wrote. It hides less, so that a command cannot pass for a password.
  * stars: keep every *, so that a rule still covers what it covered. */
-export function mask(text, { stars = false, strict = true } = {}) {
+export function mask(text, { stars = false, strict = false } = {}) {
   const all = String(text), t = all.slice(0, LONG); let out = '', at = 0;
   for (const [a, b] of secretsIn(t, { strict })) { out += t.slice(at, a) + (stars ? t.slice(a, b).replace(/[^*]+/g, '[hidden]') : '[hidden]'); at = b; }
   return out + t.slice(at) + (all.length > LONG ? ` ... (${all.length - LONG} more characters, not shown)` : '');

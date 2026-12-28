@@ -42,6 +42,8 @@ const save = (name, x) => {
   try { fs.renameSync(tmp, to); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
 };
 const clean = s => mask(s).replace(HIDDEN, ' ').slice(0, 120);
+// For what a project runs, which must stay visible.
+const theirs = s => mask(s, { strict: true }).replace(HIDDEN, ' ').slice(0, 120);
 const list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs.at(-1);
 const goals = d => list(d.gains.map(g => GOALS[g].title.toLowerCase()));
 const names = rules => { const u = [...new Set(rules)].map(clean); return list(u.length > 3 ? [...u.slice(0, 3), `${u.length - 3} more`] : u); };
@@ -105,9 +107,12 @@ const RULES = ['allow', 'ask', 'deny', 'defaultMode', 'additionalDirectories', '
 const pick = (o, keys) => o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]])) : undefined;
 const marks = o => o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) && !v.length ? [] : [hash(v ?? null)]])) : undefined;
 // A password inside a rule is not kept either, but its wildcards are, since they decide what it allows.
-const tame = p => p && Object.fromEntries(Object.entries(p).map(([k, v]) => [k, ['allow', 'ask', 'deny'].includes(k) && Array.isArray(v) ? v.map(r => typeof r === 'string' && secretsIn(r).length ? mask(r, { stars: true }) : r) : v]));
+const tameRule = r => typeof r === 'string' && secretsIn(r).length ? mask(r, { stars: true }) : r;
+const eachRule = (s, fn) => ({ ...s, data: { ...s.data, ...(s.data.permissions && { permissions: Object.fromEntries(Object.entries(s.data.permissions).map(([k, v]) => [k, ['allow', 'ask', 'deny'].includes(k) && Array.isArray(v) ? v.map(r => fn(r, k)) : v])) }) } });
+// Rules are compared as they are written. Only one that is in the record already is compared as it was recorded.
+const asKept = (now, then) => now.map(s => { const was = then.find(x => x?.name === s.name)?.data?.permissions; return eachRule(s, (r, k) => { const t = tameRule(r); return t !== r && Array.isArray(was?.[k]) && was[k].includes(t) ? t : r; }); });
 const slim = d => ({
-  permissions: tame(pick(d.permissions, RULES)), sandbox: d.sandbox, ...pick(d, PLAIN),
+  permissions: pick(d.permissions, RULES), sandbox: d.sandbox, ...pick(d, PLAIN),
   ...Object.fromEntries(MARKED.filter(k => d[k] !== undefined && d[k] !== null && d[k] !== false).map(k => [k, hash(d[k])])),
   ...(d.hooks && { hooks: marks(d.hooks) }),
   // Not even the names of variables are kept, since a name can say what a secret is for.
@@ -212,7 +217,7 @@ function shared(dir, personal) {
   const unread = r.unread.filter(x => !/settings(\.local)?\.json$/i.test(x.file) || /link|too long/.test(x.why));
   return { items, unread, marks: [...marks, ...unread.map(x => hash(['unread', x.file, x.why]))], scripts };
 }
-const tell = items => list([...items.slice(0, 3).map(i => `${clean(i.plain)}: ${clean(i.what)}${i.hints.length ? ` (it ${i.hints.slice(0, 2).join(' and ')})` : ''}, ${clean(i.when)}`), ...(items.length > 3 ? [`${items.length - 3} more`] : [])]);
+const tell = items => list([...items.slice(0, 3).map(i => `${theirs(i.plain)}: ${theirs(i.what)}${i.hints.length ? ` (it ${i.hints.slice(0, 2).join(' and ')})` : ''}, ${theirs(i.when)}`), ...(items.length > 3 ? [`${items.length - 3} more`] : [])]);
 
 /**
  * What this project has gained since the last look, in words, or ''. Everything ever seen is
@@ -273,9 +278,10 @@ function check(input) {
   // Auto mode sets some rules aside, but they are back as soon as it ends.
   const against = (a, b) => { const d = compare(a, b, over); return mode === 'auto' && !d.gains.length && !d.after.capped ? compare(a, b, { ...over, mode: 'default' }) : d; };
   const now = read.map(({ name, scope, data }) => ({ name, scope, data: slim(data) }));
+  const stored = now.map(s => eachRule(s, tameRule));
   const size = JSON.stringify(now).length, lists = JSON.stringify(now.map(s => [s.data.permissions?.allow, s.data.permissions?.deny, s.data.permissions?.ask])).length;
   // What is kept between events. Too much to keep is remembered as just that.
-  const keep = () => size > 300000 ? { v: 2, big: true } : { v: 2, now };
+  const keep = () => size > 300000 ? { v: 2, big: true } : { v: 2, now: stored };
   const session = 'session-' + hash(String(input.session_id));
   const top = process.env.CLAUDE_PROJECT_DIR || input.cwd, own = file => !tracked(file);
 
@@ -287,7 +293,7 @@ function check(input) {
       out.push(news[0].toUpperCase() + news.slice(1) + ' It takes effect the next time the project is opened, and some of it at once.');
       // The end of this turn need not say the same thing again.
       const kept = load(session);
-      if (!lost && kept?.v === 2 && Array.isArray(kept.now) && size <= 300000) trySave(session, { ...kept, now: now.map(s => { const was = kept.now.find(x => x.name === s.name)?.data || {}; return { ...s, data: { ...s.data, permissions: was.permissions, sandbox: was.sandbox } }; }) });
+      if (!lost && kept?.v === 2 && Array.isArray(kept.now) && size <= 300000) trySave(session, { ...kept, now: stored.map(s => { const was = kept.now.find(x => x.name === s.name)?.data || {}; return { ...s, data: { ...s.data, permissions: was.permissions, sandbox: was.sandbox } }; }) });
     }
     for (const dir of cloned(command, input.cwd)) {
       let r; try { r = openProject(dir, { deep: false, judge: false, deadline: Date.now() + 2500 }); } catch { out.push(`Before you open ${clean(path.basename(dir))}: what it would start could not be checked.`); continue; }
@@ -363,10 +369,10 @@ function check(input) {
 
   if (input.hook_event_name === 'Stop') {
     const kept = load(session), then = kept?.v === 2 && !kept.big ? kept.now : null;
-    if (!Array.isArray(then) || hash(then) === hash(now)) { if (kept?.v !== 2) trySave(session, keep()); return null; }
+    if (!Array.isArray(then) || hash(then) === hash(stored)) { if (kept?.v !== 2) trySave(session, keep()); return null; }
     trySave(session, keep());
     if (size > 300000) return TOO_LONG;
-    const d = against(then, now);
+    const d = against(then, asKept(now, then));
     if (d.after.capped) return TOO_LONG;
     if (!d.gains.length) {
       // No new route, but something else that a person would want to know about.

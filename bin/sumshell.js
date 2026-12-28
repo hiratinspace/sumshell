@@ -58,6 +58,8 @@ const tone = { shell: c.red, edits: c.yellow, partial: c.yellow, boxed: c.cyan, 
 const shown = ch => ch === '\n' ? '↵' : ch.codePointAt(0) > 0xffff ? `\\u{${ch.codePointAt(0).toString(16)}}` : `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`;
 // Nor print a password that someone saved inside a rule.
 const clean = s => mask(s).replace(HIDDEN, shown);
+// For a project someone else made: what it runs must stay visible.
+const theirs = s => mask(s, { strict: true }).replace(HIDDEN, shown);
 const say = (...x) => console.log(...x);
 const wrap = (s, pad, width = Math.min(process.stdout.columns || 88, 96)) => {
   const out = ['']; for (const w of s.split(' ')) { if ((out.at(-1) + ' ' + w).length > width - pad.length && out.at(-1)) out.push(''); out[out.length - 1] += (out.at(-1) ? ' ' : '') + w; }
@@ -130,17 +132,17 @@ function printScan(res, { usage, starts = [], tidy: messy = [] } = {}) {
 }
 
 function printItem(i) {
-  say(`    ${c.cyan(wrap(clean(i.what), '      '))}`);
-  say('      ' + c.dim(wrap(`${clean(i.plain[0].toUpperCase() + i.plain.slice(1))}, ${clean(i.when)}.${i.off ? ' Switched off for now.' : ''} In ${clean(i.file)}.`, '      ')));
+  say(`    ${c.cyan(wrap(theirs(i.what), '      '))}`);
+  say('      ' + c.dim(wrap(`${theirs(i.plain[0].toUpperCase() + i.plain.slice(1))}, ${theirs(i.when)}.${i.off ? ' Switched off for now.' : ''} In ${theirs(i.file)}.`, '      ')));
   if (i.hints.length) say('      ' + c.yellow(wrap(`Look closely: it ${i.hints.join(', ')}.`, '      ')));
   if (i.fetches) say('      ' + c.dim(wrap('It can download a package from the internet and run it. This check does not look inside the package.', '      ')));
-  if (i.missing.length) say('      ' + c.yellow(wrap(`${i.missing.map(clean).join(', ')} is not in the project, so what it does is unknown.`, '      ')));
-  const dark = i.unseen.filter(p => i.stage === 'open'); if (dark.length) say('      ' + c.yellow(wrap(`${dark.slice(0, 5).map(clean).join(', ')} was not read, so what it does is unknown.`, '      ')));
+  if (i.missing.length) say('      ' + c.yellow(wrap(`${i.missing.map(theirs).join(', ')} is not in the project, so what it does is unknown.`, '      ')));
+  const dark = i.unseen.filter(p => i.stage === 'open'); if (dark.length) say('      ' + c.yellow(wrap(`${dark.slice(0, 5).map(theirs).join(', ')} was not read, so what it does is unknown.`, '      ')));
 }
 
 function printPreview(r, name) {
   const l = LEVELS[r.level], live = r.items.filter(i => !i.off), color = { starts: c.red, look: c.yellow, later: c.bold, unsure: c.yellow, quiet: c.bold }[r.level];
-  say(`\n  ${c.bold(clean(name))}\n\n  ${color(l.word)}\n  ${wrap(r.line, '  ')}\n`);
+  say(`\n  ${c.bold(theirs(name))}\n\n  ${color(l.word)}\n  ${wrap(r.line, '  ')}\n`);
   const group = (title, list) => { if (!list.length) return; say('  ' + c.bold(title)); for (const i of list.slice(0, 15)) printItem(i); if (list.length > 15) say(c.dim(`    and ${list.length - 15} more, all in --json`)); say(); };
   const nested = live.filter(i => i.folder), sub = () => group('In a subfolder, if you open it or work in it', nested.sort((a, b) => (b.stage === 'open') - (a.stage === 'open')));
   if (r.level === 'look') sub();
@@ -152,11 +154,11 @@ function printPreview(r, name) {
   const wide = r.rules.filter(x => x.count || x.mode);
   if (wide.length) {
     say('  ' + c.bold('Lets the agent do without asking'));
-    for (const x of wide) say(`    ${wrap((x.folder ? `In ${clean(x.folder)}: ` : '') + RULES[x.verdict], '    ')}${x.through.length ? '\n      ' + c.dim(wrap('Through ' + x.through.map(clean).join(', '), '      ')) : ''}`);
+    for (const x of wide) say(`    ${wrap((x.folder ? `In ${theirs(x.folder)}: ` : '') + RULES[x.verdict], '    ')}${x.through.length ? '\n      ' + c.dim(wrap('Through ' + x.through.map(theirs).join(', '), '      ')) : ''}`);
     say();
   }
-  if (r.unread.length) { say('  ' + c.yellow('Not checked')); for (const x of r.unread.slice(0, 15)) say(`    ${clean(x.file)} ${clean(x.why)}`); say(); }
-  if (r.notes.length) say('  ' + wrap(`Also sets things that Sumshell cannot judge: ${[...new Set(r.notes.map(n => clean(n.what)))].slice(0, 12).join(', ')}.`, '  ') + '\n');
+  if (r.unread.length) { say('  ' + c.yellow('Not checked')); for (const x of r.unread.slice(0, 15)) say(`    ${theirs(x.file)} ${theirs(x.why)}`); say(); }
+  if (r.notes.length) say('  ' + wrap(`Also sets things that Sumshell cannot judge: ${[...new Set(r.notes.map(n => theirs(n.what)))].slice(0, 12).join(', ')}.`, '  ') + '\n');
   say('  ' + c.bold('What to do now')); for (const x of NEXT[r.level]) say('    ' + wrap(x, '    ')); say();
   say('  ' + c.dim(wrap(LIMIT, '  ')) + '\n');
 }
@@ -214,7 +216,7 @@ async function main() {
   };
   // check: anything but "Holds" fails, for those who want every rule known.
   const code = v => (o['fail-on'] === 'check' ? v !== 'closed' : RANK[v] >= RANK[o['fail-on']]) ? 1 : 0;
-  const out = x => say(JSON.stringify(x, (k, v) => v instanceof RegExp ? undefined : k === 'rules' && Array.isArray(v) && v[0]?.tool ? v.map(r => mask(r.text)) : typeof v === 'string' ? mask(v) : v, 2).replace(/[\u007f-\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u3164\p{Cf}\p{Zl}\p{Zp}]/gu, ch => [...ch].map(x => x.codePointAt(0) > 0xffff ? x.split('').map(u => '\\u' + u.charCodeAt(0).toString(16)).join('') : '\\u' + x.charCodeAt(0).toString(16).padStart(4, '0')).join('')));
+  const out = (x, strict = false) => say(JSON.stringify(x, (k, v) => v instanceof RegExp ? undefined : k === 'rules' && Array.isArray(v) && v[0]?.tool ? v.map(r => mask(r.text)) : typeof v === 'string' ? mask(v, { strict }) : v, 2).replace(/[\u007f-\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u3164\p{Cf}\p{Zl}\p{Zp}]/gu, ch => [...ch].map(x => x.codePointAt(0) > 0xffff ? x.split('').map(u => '\\u' + u.charCodeAt(0).toString(16)).join('') : '\\u' + x.charCodeAt(0).toString(16).padStart(4, '0')).join('')));
   const whole = x => { if (x.capped) throw new Error('A permission list here is too long to check completely, so there is no reliable answer. Shorten it first.'); };
 
   if (cmd === 'all') {
@@ -272,7 +274,7 @@ async function main() {
   if (cmd === 'preview') {
     if (o.settings) throw new Error('preview looks at a whole folder, so it does not take --settings.');
     const r = openProject(dir);
-    if (o.json) out({ level: r.level, meaning: { word: LEVELS[r.level].word, line: r.line }, items: r.items.map(({ full, ...i }) => i), rules: r.rules, notes: r.notes, unread: r.unread, files: r.files, limit: LIMIT }); else printPreview(r, pretty(path.resolve(dir)));
+    if (o.json) out({ level: r.level, meaning: { word: LEVELS[r.level].word, line: r.line }, items: r.items.map(({ full, ...i }) => i), rules: r.rules, notes: r.notes, unread: r.unread, files: r.files, limit: LIMIT }, true); else printPreview(r, pretty(path.resolve(dir)));
     return { starts: 1, look: 1, unsure: 2, later: 0, quiet: 0 }[r.level];
   }
 
@@ -280,7 +282,6 @@ async function main() {
   // Where a path in a rule starts: ~/.claude for your own file, the project folder for a project file.
   const there = (p, src) => { const at = path.dirname(src.file); return !/^(~|\/\/)/.test(p) && fs.existsSync(path.join(src.scope === 'user' ? (o.settings ? at : configDir()) : o.settings && path.basename(at) !== '.claude' ? at : o.settings ? path.dirname(at) : path.resolve(dir), p)); };
   if (cmd === 'clean') {
-    const tame = t => clean(mask(t, { strict: false }));
     const found = tidy(sources, { exists: there }), mine = found.filter(x => x.scope !== 'managed');
     const fixable = mine.filter(x => x.list === 'allow' ? x.kind === 'secret' : x.use.length && !secretsIn(x.text).length);
     const changed = o.write && fixable.length ? rewrite(sources, s => Object.fromEntries(['allow', 'ask', 'deny'].map(list => {
@@ -288,17 +289,17 @@ async function main() {
       // An allow rule with a password in it goes. A block or ask rule never goes without a working one in its place.
       return [list, { drop: r => gone.has(r), add: here.flatMap(x => x.use) }];
     }))) : [];
-    if (o.json) return out({ found: found.map(x => ({ ...x, text: mask(x.text, { strict: false }) })), changed }), found.length ? 1 : 0;
+    if (o.json) return out({ found, changed }), found.length ? 1 : 0;
     say();
     if (!found.length) say('  ' + c.bold('Nothing to clean up.') + ' No block rule with a known mistake and no password was found.\n');
     const dead = found.filter(x => x.kind === 'dead'), held = found.filter(x => x.kind === 'secret');
     if (dead.length) {
       say('  ' + c.bold(`${dead.length} ${dead.length === 1 ? 'rule' : 'rules'} that ${dead.length === 1 ? 'does' : 'do'} not work as written`) + '\n');
-      for (const x of dead) { say(`  ${c.red('−')} ${tame(x.text)}  ${c.dim(`${x.list}, ${clean(x.source)}`)}`); for (const u of x.use) say(`  ${c.green('+')} ${clean(u)}`); say('    ' + c.dim(wrap(x.why + '.' + (x.use.length ? '' : ' Rewrite it by hand.'), '    ')) + '\n'); }
+      for (const x of dead) { say(`  ${c.red('−')} ${clean(x.text)}  ${c.dim(`${x.list}, ${clean(x.source)}`)}`); for (const u of x.use) say(`  ${c.green('+')} ${clean(u)}`); say('    ' + c.dim(wrap(x.why + '.' + (x.use.length ? '' : ' Rewrite it by hand.'), '    ')) + '\n'); }
     }
     if (held.length) {
       say('  ' + c.bold(`${held.length} ${held.length === 1 ? 'rule has' : 'rules have'} a password or key written into ${held.length === 1 ? 'it' : 'them'}`) + '\n');
-      for (const x of held) say(`  ${c.red('−')} ${tame(x.text)}  ${c.dim(`${x.list}, ${clean(x.source)}`)}`);
+      for (const x of held) say(`  ${c.red('−')} ${clean(x.text)}  ${c.dim(`${x.list}, ${clean(x.source)}`)}`);
       if (held.some(x => x.list !== 'allow')) say('\n  ' + wrap('A block or ask rule is left in place, because taking it out would allow more. Rewrite it by hand without the password.', '  '));
       say('\n  ' + wrap('Taking the rule out does not make the password safe again. Change the password too, because anything that could read this file may have it.', '  ') + '\n');
     }

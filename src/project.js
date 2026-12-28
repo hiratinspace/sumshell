@@ -19,7 +19,7 @@ const arr = x => Array.isArray(x) ? x : [];
 const base = p => p.split('/').at(-1);
 // The folder a settings file belongs to. A folder that is only named like "x.claude" does not count,
 // and skills, agents and commands belong to the first .claude above them, however deep they are.
-const folderOf = p => (/^(.*?)(?:^|\/)\.claude\/(?:skills|agents|commands)\//i.exec(p) || /^(.*)(?:^|\/)(?:\.claude|\.vscode)\/[^/]+$/i.exec(p) || /^(.*)(?:^|\/)[^/]+$/.exec(p))?.[1] ?? '';
+const folderOf = p => (/^(.*?)(?:^|\/)\.claude\/(?:(?:skills|agents|commands)\/.*\.md$|skills\/[^/]+\/(?:\.claude-plugin\/plugin|hooks\/[^/]+|\.mcp)\.json$)/i.exec(p) || /^(.*)(?:^|\/)(?:\.claude|\.vscode)\/[^/]+$/i.exec(p) || /^(.*)(?:^|\/)[^/]+$/.exec(p))?.[1] ?? '';
 
 /** JSON that may have comments and trailing commas, as VS Code allows. */
 export function loose(text) {
@@ -183,7 +183,7 @@ export function inspect(files, { all, problems = [], judge = true } = {}) {
         const now = { stage: 'open', when: a.names.includes(agent) ? 'as soon as it opens, because the settings select this helper' : 'perhaps as soon as it opens: the settings select a helper, and the name of this one could not be read' };
         if (a.folder === folder) Object.assign(i, now); else items.push({ ...i, ...now, folder });
       }
-      if (!hit.length) notes.push({ file: settings.at(-1).name, what: `agent: ${mask(agent).slice(0, 100)}`, why: 'selects a helper that is not in this project' });
+      if (!hit.length) notes.push({ file: settings.at(-1).name, what: `agent: ${mask(agent, { strict: true }).slice(0, 100)}`, why: 'selects a helper that is not in this project' });
     }
     if (last('permissions') && settings.filter(s => obj(s.data.permissions).defaultMode).at(-1)?.data.permissions.defaultMode === 'acceptEdits') items.push({ folder, file: settings.at(-1).name, stage: 'use', kind: 'allows', what: 'defaultMode: acceptEdits', when: 'in every session', plain: 'lets Claude change files, and move or make folders, without asking' });
     for (const { name: file, data } of settings) {
@@ -228,8 +228,8 @@ export function inspect(files, { all, problems = [], judge = true } = {}) {
     i.missing = known ? i.files.filter(p => !known.has(p)) : [];
     i.unseen = i.files.filter(p => !texts.has(p) && !i.missing.includes(p));
     // Names of servers, events and settings are the project's own words, so they cannot carry control characters or a secret.
-    for (const k of ['plain', 'when']) i[k] = mask(i[k]).replace(HIDDEN, ch => ch === ' ' ? ' ' : `\\u{${ch.codePointAt(0).toString(16)}}`).slice(0, 300);
-    i.full = i.what; i.what = mask(i.what); if (i.what.length > 600) { i.cut = i.what.length - 600; i.what = i.what.slice(0, 600) + ` ... (${i.cut} more characters, not shown)`; }
+    for (const k of ['plain', 'when']) i[k] = mask(i[k], { strict: true }).replace(HIDDEN, ch => ch === ' ' ? ' ' : `\\u{${ch.codePointAt(0).toString(16)}}`).slice(0, 300);
+    i.full = i.what; i.what = mask(i.what, { strict: true }); if (i.what.length > 600) { i.cut = i.what.length - 600; i.what = i.what.slice(0, 600) + ` ... (${i.cut} more characters, not shown)`; }
   }
   // Settings in a subfolder count once that folder is the one being opened.
   const live = items.filter(i => !i.off), starts = live.filter(i => i.stage === 'open' && !i.folder), wide = rules.some(r => r.verdict !== 'closed');
