@@ -1,14 +1,21 @@
 // Builds the website and the skill from one source: npm run slip
-//   slip/web/                 the website: a page, and a small server that asks Claude
+//   slip/web/                 the website: the project check, the slip page, and a small server that asks Claude
 //   slip/skill/               the skill: the same checker as a command
 import fs from 'node:fs';
 const at = p => new URL(p, import.meta.url), read = p => fs.readFileSync(at(p), 'utf8');
-const strip = p => read(p).replace(/^import .*;\n/gm, '').replace(/^export (const|function)/gm, '$1');
+const strip = p => read(p).replace(/^import .*;\n/gm, '').replace(/^export (const|function|async function)/gm, '$1');
 const core = `const { checkList, readList, factsOf, tidyDraft, tidyTold } = (() => {\n${['../src/knowledge.js', '../src/policy.js', '../src/analyze.js', 'check.js'].map(strip).join('\n')}\nreturn { checkList, readList, factsOf, tidyDraft, tidyTold };\n})();\n${strip('prompts.js')}`;
 if (/^\s*(import|export)\s/m.test(core)) throw new Error('A module statement survived.');
+// The project check gets a scope of its own, since both parts use some of the same short names.
+const project = `const { inspect, LEVELS, LIMIT, NEXT, RULES, HIDDEN, parseLink, checkRepo } = (() => {\nconst { analyze, VERDICTS, INERT, loadPolicy } = (() => {\n${['../src/knowledge.js', '../src/policy.js', '../src/analyze.js'].map(strip).join('\n')}\nreturn { analyze, VERDICTS, INERT, loadPolicy };\n})();\n${['../src/secrets.js', '../src/edit.js', '../src/project.js', 'github.js'].map(strip).join('\n')}\nreturn { inspect, LEVELS, LIMIT, NEXT, RULES, HIDDEN, parseLink, checkRepo };\n})();`;
+if (/^\s*(import|export)\s/m.test(project)) throw new Error('A module statement survived.');
+const front = read('project.html').replace('/*CODE*/', () => `${project}\nconst EXAMPLES = ${JSON.stringify(JSON.parse(read('examples.json')))};`.replaceAll('</', '<\\/'));
 const page = read('template.html').replace('/*CODE*/', () => `${core}\nconst SAVED = ${JSON.stringify(JSON.parse(read('saved.json')))};`.replaceAll('</', '<\\/'));
+// Two parts that use the same name would leave a page that does nothing.
+for (const h of [front, page]) new Function(h.slice(h.indexOf('<script>') + 8, h.lastIndexOf('</script>')));
 for (const d of ['web/public', 'web/lib']) fs.mkdirSync(at(d), { recursive: true });
-fs.writeFileSync(at('web/public/index.html'), page);
+fs.writeFileSync(at('web/public/index.html'), front);
+fs.writeFileSync(at('web/public/slip.html'), page);
 fs.writeFileSync(at('web/lib/core.js'), `${core}\nexport { checkList, factsOf, tidyDraft, tidyTold, draftPrompt, explainPrompt };\n`);
 fs.writeFileSync(at('skill/permission-slip/scripts/check.mjs'), `// Built by slip/build.js. Reads a JSON list of rules, adds the project's own settings, and prints the verdict. Changes nothing.
 import fs from 'node:fs';

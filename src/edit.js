@@ -1,4 +1,4 @@
-// Changes the allow list inside a settings file and nothing else in it. Rewriting
+// Changes one permission list inside a settings file and nothing else in it. Rewriting
 // the whole file would lose its formatting, round large numbers and drop repeated
 // keys, so this finds the list in the text and replaces only that part.
 
@@ -47,15 +47,15 @@ export function whereBroken(raw) {
   }
 }
 
-/** The text with some rules taken out of permissions.allow and others put in. */
-export function editAllow(raw, drop, add = []) {
+/** The text with some rules taken out of one of the permission lists and others put in. */
+export function editList(raw, name, drop, add = []) {
   let list = null, twice = false;
   walk(raw, (path, start, end, items) => {
-    if (start === null) { if (path[0] === 'permissions' && (path.length === 1 || (path.length === 2 && path[1] === 'allow'))) twice = true; }
-    else if (path.length === 2 && path[0] === 'permissions' && path[1] === 'allow') list = { start, end, items };
+    if (start === null) { if (path[0] === 'permissions' && (path.length === 1 || (path.length === 2 && path[1] === name))) twice = true; }
+    else if (path.length === 2 && path[0] === 'permissions' && path[1] === name) list = { start, end, items };
   });
-  if (twice) throw new Error('has "permissions" or "allow" in it twice');
-  if (!list) throw new Error('has no allow list');
+  if (twice) throw new Error(`has "permissions" or "${name}" in it twice`);
+  if (!list) throw new Error(`has no ${name} list`);
   const { start, end, items } = list, text = ([a, b]) => raw.slice(a, b);
   const keep = items.map((x, i) => ({ x, i })).filter(({ x }) => { const v = JSON.parse(text(x)); return typeof v !== 'string' || !drop(v); });
   if (!items.length) return raw.slice(0, start) + '[' + add.map(r => JSON.stringify(r)).join(', ') + ']' + raw.slice(end);

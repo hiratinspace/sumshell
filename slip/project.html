@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Check a project before you open it in Claude Code</title>
+<meta name="description" content="Paste a GitHub link and see what the project would start by itself, connect to or allow when you open it in Claude Code. Nothing is run.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light;--gold:#ffd23f;--wash:#f4f6fb;--paper:#fff;--ink:#1a2456;--soft:#4c5479;--line:#d5daea;--green:#0f6b4a;--red:#bd1e1e}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--ink);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul,ol,pre{margin:0}ul,ol{padding:0;list-style:none}
+.in{max-width:1160px;margin:auto;padding-inline:28px}
+header{padding:20px 0;color:var(--gold);border-bottom:1px solid #35407a;font-weight:600;font-size:20px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:56px;align-items:start;padding-block:56px 80px}
+.ask{position:sticky;top:28px;color:#fff}
+h1{font-size:clamp(34px,4vw,48px);line-height:1.1;letter-spacing:-.02em;font-weight:600;text-wrap:balance}
+h2{font-size:28px;line-height:1.2;letter-spacing:-.01em;font-weight:600;text-wrap:balance}h3{font-size:19px;line-height:1.3;font-weight:600}
+.lead{font-size:18px;color:#d5d9ee;margin-top:18px;max-width:34em}
+p{max-width:66ch;text-wrap:pretty}.small{font-size:15px}
+label{font-weight:500;display:block;margin-top:28px}
+textarea{display:block;width:100%;min-height:118px;margin-top:8px;padding:14px 16px;font:inherit;color:inherit;background:var(--paper);border:1px solid #7d86ab;border-radius:6px;resize:vertical}
+textarea::placeholder{color:var(--soft);opacity:1}
+.row{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:14px;align-items:center}
+button{font:500 17px/1.25 Inter,system-ui,sans-serif;min-height:46px;padding:10px 18px;border:1px solid var(--ink);border-radius:6px;background:transparent;color:var(--ink);cursor:pointer}
+button:hover{background:rgb(26 36 86/.08)}
+.main{background:var(--ink);color:#fff}.main:hover{background:#2b3878}
+.link{border:0;padding:6px 0;min-height:44px;text-decoration:underline;text-underline-offset:4px;font-weight:400;font-size:16px}.link:hover{background:none;text-decoration-thickness:2px}
+.link[aria-pressed=true]{font-weight:600}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.ask .main{background:var(--gold);border-color:var(--gold);color:var(--ink)}.ask .main:hover{background:#ffe07a}.ask input{color:var(--ink);border-color:#fff}.ask .link{color:#fff}.ask .link[aria-pressed=true]{color:var(--gold)}.ask #mic{color:#fff;border-color:#fff}.ask :focus-visible{outline-color:var(--gold)}
+#status{margin-top:12px;font-weight:500}#status:empty{display:none}
+.slip{color:var(--ink);background:var(--paper);border-radius:6px;border:1px solid var(--line);overflow:clip;box-shadow:0 12px 32px -20px rgb(26 36 86/.35)}
+.pad{padding:26px 30px}
+.slip h2:focus{outline:none}
+#origin{color:var(--soft);font-size:15px;margin-top:4px}
+#job{margin-top:16px;padding-bottom:12px;border-bottom:1px solid var(--line);font-size:17px;overflow-wrap:anywhere;white-space:pre-line;max-height:9.2em;overflow:auto}
+.verdict{display:grid;grid-template-columns:1fr 1fr}
+.verdict>div{padding:16px 30px 18px;color:#fff;background:var(--c)}.verdict>.mid{--c:var(--gold);color:var(--ink)}.verdict>div+div{padding-left:22px}
+.verdict span{font-size:15px}.verdict b{display:block;font-size:21px;line-height:1.2;font-weight:600;margin-top:3px;text-wrap:balance}
+.lane li{position:relative;padding:9px 0 9px 34px}.lane li svg{position:absolute;left:0;top:11px}
+.lane ul{margin-top:6px}
+.lane.first{background:#fff8df}.lane.first svg{color:#855600}.lane svg{color:var(--green)}
+code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-variant-ligatures:none}
+.lane li code{display:none;font-size:14px;overflow-wrap:anywhere;margin-top:2px;opacity:.85}.exact .lane li code,.lane li code.only{display:block}
+#tip{margin-top:12px;padding-top:12px;border-top:1px solid #e6d596}
+.tear{border-top:1px solid var(--line)}
+.tear p{margin-top:6px}
+.tear .link{color:var(--ink)}
+pre{overflow-x:auto;background:#eff1f8;padding:16px;font-size:14px;line-height:1.55;margin-top:8px;border-radius:4px}
+#wait{min-height:340px}#wait i{display:block;height:16px;border-radius:3px;background:#e6e8f2;margin-top:18px}
+.why{background:var(--ink);color:#fff;padding:64px 0}.why p{margin-top:14px;font-size:18px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:36px;margin-top:36px}.steps h3{color:var(--gold)}.steps p{margin-top:4px;font-size:17px}
+.add{background:#fff;padding:64px 0}.add .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:28px 56px}.add h2+p{margin-top:14px;font-size:18px}.add ol{display:grid;gap:28px}.add h3+p{margin-top:4px}.add .small{color:var(--soft)}
+.add a{color:inherit}.cmd{display:flex;gap:12px;align-items:center;justify-content:space-between;background:#eff1f8;border-radius:6px;padding:8px 8px 8px 16px;margin-top:10px}.cmd code{font-size:15px;overflow-wrap:anywhere}.cmd button{flex:none;min-width:104px;background:#fff}
+footer{background:var(--ink);color:#d5d9ee;padding:0 0 56px;font-size:15px}footer p+p{margin-top:10px}footer .in::before{content:'';display:block;border-top:1px solid #4a5590;margin-bottom:24px}
+.why :focus-visible,footer :focus-visible{outline-color:var(--gold)}
+@media(max-width:900px){.add .in{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:minmax(0,1fr);gap:36px;padding-top:28px}.ask{position:static}}
+@media(max-width:640px){.in{padding-inline:20px}.pad{padding:22px 20px}.top{padding-bottom:48px}.verdict{grid-template-columns:1fr}.verdict>div,.verdict>div+div{padding:14px 20px}.steps{grid-template-columns:1fr;gap:24px}.tear .main{width:100%}}
+input{display:block;width:100%;min-height:52px;margin-top:8px;padding:10px 16px;font:inherit;color:inherit;background:var(--paper);border:1px solid #7d86ab;border-radius:6px}input::placeholder{color:var(--soft);opacity:1}
+header .in{display:flex;flex-wrap:wrap;gap:6px 28px;align-items:baseline;justify-content:space-between}header a{color:#fff;font-weight:400;font-size:16px;text-underline-offset:4px;padding:6px 0}header a:focus-visible{outline-color:var(--gold)}
+.band{padding:18px 30px 20px;color:var(--ink);background:var(--gold)}.band.calm{background:#e6eaf6}.band.alarm{background:var(--red);color:#fff}.band b{display:block;font-size:23px;line-height:1.2;font-weight:600}.band p{margin-top:6px}
+.group{padding:22px 30px;border-top:1px solid var(--line)}.group li{padding:14px 0;border-top:1px solid var(--line)}.group h3+ul>li:first-child{border-top:0}.group ul{margin-top:2px}
+.group code{display:block;font-size:14px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap;background:#eff1f8;border-radius:4px;padding:8px 12px;margin-top:8px;max-height:9em;overflow:auto}
+.group .hint{margin-top:8px;font-weight:500;color:#8a1616}.group a{color:inherit;overflow-wrap:anywhere}.from{color:var(--soft);font-size:15px;margin-top:6px}
+.next{background:#fff8df}.next ul{list-style:disc;padding-left:20px;margin-top:8px}.group.next li{padding:4px 0;border:0}
+.cmds{display:grid;gap:4px}
+@media(max-width:640px){.band,.group{padding-inline:20px}}
+</style></head><body>
+<header><div class="in"><span>Sumshell</span><a href="/slip">Write a permission slip</a></div></header>
+<main>
+<div class="in top">
+<section class="ask">
+<h1>Check a project before you open it</h1>
+<p class="lead">A project can bring settings that make Claude Code start programs on your computer as soon as you open it. Paste a GitHub link to see what this one would do.</p>
+<form id="form"><label for="link">Link to a public GitHub project</label>
+<input id="link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="400" placeholder="github.com/owner/project">
+<div class="row"><button class="main" id="go">Check this project</button></div></form>
+<p id="status" role="status"></p>
+<p class="small" style="margin-top:22px">Or look at a made-up example:</p>
+<div class="row" id="saved" style="margin-top:0;column-gap:20px"></div>
+</section>
+<div class="slip pad" id="wait" hidden aria-hidden="true"><h2>Reading the project</h2><i style="width:88%"></i><i style="width:70%"></i><i style="width:80%;margin-top:44px"></i><i style="width:62%"></i></div>
+<section class="slip" id="result" aria-labelledby="rh">
+<div class="pad"><h2 tabindex="-1" id="rh" style="overflow-wrap:anywhere"></h2><p id="origin"></p></div>
+<div class="band" id="band"><b id="word"></b><p id="line"></p></div>
+<div id="groups"></div>
+</section>
+</div>
+<section class="add"><div class="in"><div><h2>Check it on your computer</h2><p>For private projects, or anything already copied to your computer. It reads files, runs nothing and sends nothing.</p>
+<p class="small" style="margin-top:20px">It needs Node 20 or later and git. The first line gets the checker from GitHub.</p></div>
+<ol><li><h3>Install the checker once</h3><div class="cmd"><code id="cmd1" tabindex="0">npm install -g github:hiratinspace/sumshell</code><button id="copy1" aria-describedby="cmd1">Copy</button></div></li>
+<li><h3>Check a folder before you open it</h3><div class="cmd"><code id="cmd2" tabindex="0">sumshell preview path/to/project</code><button id="copy2" aria-describedby="cmd2">Copy</button></div></li></ol></div></section>
+<section class="why"><div class="in"><h2>Why look first</h2>
+<p>Claude Code asks once whether you trust a new folder. If you say yes, the project’s own settings take effect, and that includes programs it starts by itself. The question does not list them, and running <code>claude -p</code> skips the question.</p>
+<ol class="steps"><li><h3>Nothing is run</h3><p>The page only reads the project’s settings as text.</p></li><li><h3>No AI decides</h3><p>A fixed set of checks does. The same project always gets the same answer.</p></li><li><h3>It says when it cannot tell</h3><p>A file that could not be read is listed, never skipped quietly.</p></li></ol></div></section>
+</main>
+<footer><div class="in"><p id="limit"></p><p>Your browser asks GitHub for the files directly. Nothing you paste goes to this site’s server or to an AI, and nothing is kept.</p><p>This is an independent project, not made by Anthropic. The code is on <a href="https://github.com/hiratinspace/sumshell" style="color:inherit">GitHub</a>.</p></div></footer>
+<script>
+/*CODE*/
+{
+const $ = id => document.getElementById(id), say = t => { $('status').textContent = t; };
+const el = (tag, text, more = {}) => Object.assign(document.createElement(tag), { textContent: text }, more);
+// Characters nobody can see are written out, so a command cannot hide part of itself.
+const seen = s => String(s).replace(HIDDEN, ch => ch === ' ' ? ' ' : ch === '\n' ? '\n' : '\\u{' + ch.codePointAt(0).toString(16) + '}');
+let busy = null;
+const cap = s => s[0].toUpperCase() + s.slice(1);
+function show(r, title, origin, at, quiet) {
+  $('result').hidden = false; $('rh').textContent = title; $('origin').textContent = origin;
+  const live = r.items.filter(i => !i.off), top = i => !i.folder, bad = live.some(i => i.stage === 'open' && !i.folder && i.hints.includes('downloads something and runs it'));
+  $('band').className = 'band' + (bad ? ' alarm' : ['quiet', 'later'].includes(r.level) ? ' calm' : ''); $('word').textContent = LEVELS[r.level].word; $('line').textContent = r.line;
+  const box = $('groups'); box.replaceChildren();
+  const file = p => at ? el('a', seen(p), { href: at + p.split('/').map(encodeURIComponent).join('/'), target: '_blank', rel: 'noopener noreferrer' }) : el('span', seen(p));
+  const group = (name, rows, cls = '') => { if (!rows.length) return; const g = el('div', '', { className: 'group ' + cls }), ul = el('ul', ''); g.append(el('h3', name), ul); ul.append(...rows.slice(0, 40)); if (rows.length > 40) ul.append(el('li', `and ${rows.length - 40} more`)); box.append(g); };
+  const item = i => { const li = el('li', ''); li.append(el('p', `${cap(i.plain)}, ${i.when}.`), el('code', seen(i.what), { tabIndex: 0 }));
+    if (i.hints.length) li.append(el('p', `Look closely: it ${i.hints.join(', ')}.`, { className: 'hint' }));
+    if (i.fetches) li.append(el('p', 'It can download a package from the internet and run it. This check does not look inside the package.', { className: 'from' }));
+    if (i.missing.length) li.append(el('p', `${i.missing.map(seen).join(', ')} is not in the project, so what it does is unknown.`, { className: 'hint' }));
+    if (i.stage === 'open' && i.unseen.length) li.append(el('p', `${i.unseen.slice(0, 5).map(seen).join(', ')} was not read, so what it does is unknown.`, { className: 'hint' }));
+    const from = el('p', 'From ', { className: 'from' }); from.append(file(i.file)); for (const p of i.files.filter(p => !i.missing.includes(p))) from.append(', starts ', file(p)); li.append(from); return li; };
+  const sub = () => group('In a subfolder, if you open it or work in it', live.filter(i => i.folder).sort((a, b) => (b.stage === 'open') - (a.stage === 'open')).map(item));
+  if (r.level === 'look') sub();
+  group('Starts by itself once you open and trust it', live.filter(i => top(i) && i.stage === 'open').map(item));
+  group('Servers it wants to start', live.filter(i => top(i) && i.stage === 'ask').map(item));
+  group('Can act later', live.filter(i => top(i) && i.stage === 'use').map(item));
+  if (r.level !== 'look') sub();
+  group('Switched off for now', r.items.filter(i => i.off).map(item));
+  group('What it lets the agent do without asking', r.rules.filter(x => x.count || x.mode).map(x => { const li = el('li', ''); li.append(el('p', `${x.folder ? 'In ' + seen(x.folder) + ': ' : ''}${RULES[x.verdict]}`)); if (x.through.length) li.append(el('code', x.through.map(seen).join('\n'), { tabIndex: 0 })); return li; }));
+  group('Not checked', r.unread.map(x => el('li', `${seen(x.file)} ${x.why}.`)));
+  if (r.notes.length) group('Also sets', [el('li', `Things this check cannot judge: ${[...new Set(r.notes.map(n => seen(n.what)))].slice(0, 20).join(', ')}.`)]);
+  const steps = NEXT[r.level];
+  const g = el('div', '', { className: 'group next' }), ul = el('ul', ''); ul.append(...steps.map(s => el('li', s))); g.append(el('h3', 'What to do now'), ul); box.append(g);
+  if (quiet) return; $('rh').focus({ preventScroll: true }); $('result').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+}
+const pick = b => { for (const x of $('saved').children) x.setAttribute('aria-pressed', x === b); };
+async function run() {
+  if (busy) { busy.abort(); return; }
+  const link = parseLink($('link').value); if (!$('link').value.trim()) { say('Paste a link first.'); $('link').focus(); return; } if (link.error) { say(link.error); $('link').focus(); return; }
+  const mine = busy = new AbortController(); $('go').textContent = 'Stop'; $('result').hidden = true; $('wait').hidden = false; pick(null); say('Reading the project’s settings from GitHub...');
+  try { const r = await checkRepo(link, (u, o) => fetch(u, o), mine.signal); show(r, r.name, `Checked just now: ${r.label}. Other branches can differ.`, `https://github.com/${r.name}/blob/${r.ref === 'HEAD' ? 'HEAD' : r.ref.split('/').map(encodeURIComponent).join('/')}/`); say(''); try { history.replaceState(null, '', '#' + r.name); } catch { /* only a convenience */ } }
+  catch (e) { say(mine.signal.aborted ? 'Stopped.' : e.told ? e.message : 'Something went wrong, so there is no answer. Try again, or use the command below.'); }
+  finally { busy = null; $('go').textContent = 'Check this project'; $('wait').hidden = true; }
+}
+$('form').onsubmit = e => { e.preventDefault(); run(); };
+const example = (s, b, quiet) => { if (busy) busy.abort(); pick(b); say(''); show(inspect(s.files, { all: s.files.map(f => f.path) }), s.name, 'A made-up project, checked just now in this page.', null, quiet); };
+$('saved').append(...EXAMPLES.map(s => { const b = el('button', s.name, { className: 'link', type: 'button' }); b.onclick = () => example(s, b); return b; }));
+$('limit').textContent = LIMIT;
+for (const n of [1, 2]) $('copy' + n).onclick = async () => { let ok = true; try { await navigator.clipboard.writeText($('cmd' + n).textContent); } catch { ok = false; getSelection().selectAllChildren($('cmd' + n)); } $('copy' + n).textContent = ok ? 'Copied' : 'Selected'; setTimeout(() => { $('copy' + n).textContent = 'Copy'; }, 2500); };
+const asked = decodeURIComponent(location.hash.slice(1)); if (/^[\w.-]+\/[\w.-]+$/.test(asked)) { $('link').value = asked; example(EXAMPLES[0], $('saved').firstChild, true); run(); } else example(EXAMPLES[0], $('saved').firstChild, true);
+}
+</script></body></html>

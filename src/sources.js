@@ -5,7 +5,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { spawnSync } from 'node:child_process';
 import { loadPolicy, decideBash } from './policy.js';
-import { editAllow, whereBroken } from './edit.js';
+import { editList, whereBroken } from './edit.js';
 import { PROGRAMS } from './analyze.js';
 
 const MANAGED = process.platform === 'darwin' ? '/Library/Application Support/ClaudeCode/managed-settings.json'
@@ -390,23 +390,31 @@ function replaceFile(file, body, tag) {
  * that it cannot end up in a commit, and a failure puts back what was changed.
  */
 export function removeRules(sources, rules, added = []) {
-  const plan = [], key = (text, source) => JSON.stringify([text, source]);
-  const gone = new Set(rules.map(r => typeof r === 'string' ? r : key(r.text, r.source)));
+  const key = (text, source) => JSON.stringify([text, source]), gone = new Set(rules.map(r => typeof r === 'string' ? r : key(r.text, r.source)));
+  return rewrite(sources, s => ({ allow: { drop: r => gone.has(r.trim()) || gone.has(key(r.trim(), s.name)), add: added.filter(a => a.source === s.name).map(a => a.text) } }));
+}
+
+/** what(source) gives { allow, ask, deny }, each { drop(rule), add: [rule] }. All files change, or none does. */
+export function rewrite(sources, what) {
+  const plan = [];
   for (const s of sources) {
     if (!s.file || s.scope === 'managed') continue;
-    const allow = s.data.permissions?.allow; if (!Array.isArray(allow)) continue;
-    const drop = r => gone.has(r.trim()) || gone.has(key(r.trim(), s.name));
-    const keep = allow.filter(r => typeof r !== 'string' || !drop(r)), extra = added.filter(a => a.source === s.name && !keep.includes(a.text)).map(a => a.text);
-    if (keep.length === allow.length && !extra.length) continue;
+    const edits = [];
+    for (const [list, { drop, add }] of Object.entries(what(s))) {
+      const had = s.data.permissions?.[list]; if (!Array.isArray(had)) continue;
+      const keep = had.filter(r => typeof r !== 'string' || !drop(r)), extra = [...new Set(add)].filter(a => !keep.includes(a));
+      if (keep.length !== had.length || extra.length) edits.push({ list, drop, keep, extra, count: had.length - keep.length });
+    }
+    if (!edits.length) continue;
     const name = pretty(s.file), stop = why => { throw new Error(`${name} ${why}. Nothing was changed.`); };
     let old; try { old = fs.readFileSync(s.file); fs.accessSync(s.file, fs.constants.W_OK); fs.accessSync(path.dirname(fs.realpathSync(s.file)), fs.constants.W_OK); } catch { stop('cannot be written'); }
     const text = old.toString('utf8'), bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
     if (text.slice(bom.length) !== s.raw) stop('changed while Sumshell was working. Run it again');
     if (!Buffer.from(text).equals(old)) stop('is not plain UTF-8 text, so remove the rules by hand');
-    let next; try { next = editAllow(s.raw, drop, extra); } catch (e) { stop(`${e.message}, so remove the rules by hand`); }
-    const want = { ...s.data, permissions: { ...s.data.permissions, allow: [...keep, ...extra] } };
+    let next = s.raw; try { for (const e of edits) next = editList(next, e.list, e.drop, e.extra); } catch (e) { stop(`${e.message}, so remove the rules by hand`); }
+    const want = { ...s.data, permissions: { ...s.data.permissions, ...Object.fromEntries(edits.map(e => [e.list, [...e.keep, ...e.extra]])) } };
     if (JSON.stringify(JSON.parse(next)) !== JSON.stringify(want)) stop('could not be edited safely, so remove the rules by hand');
-    plan.push({ file: s.file, name, old, next: bom + next, count: allow.length - keep.length });
+    plan.push({ file: s.file, name, old, next: bom + next, count: edits.reduce((n, e) => n + e.count, 0) });
   }
   if (!plan.length) return [];
   const tag = new Date().toISOString().replace(/[:.]/g, '-') + '-' + process.pid, store = path.join(configDir(), 'sumshell', 'backups'), done = [];
@@ -425,3 +433,18 @@ export function removeRules(sources, rules, added = []) {
   return plan.map(p => { const real = fs.realpathSync(p.file); return { file: p.file, removed: p.count, backup: p.backup, ...(real !== fs.realpathSync(path.dirname(p.file)) + path.sep + path.basename(p.file) && { real }) }; });
 }
 export { loadPolicy };
+
+/** Git answers whether a personal settings file came with the repository. It starts nothing else. */
+export function tracked(file) {
+  // Asked from the project folder, never from inside .claude: files laid out there like a
+  // repository of their own would otherwise answer for it.
+  const root = path.dirname(path.dirname(file)), name = path.join(path.basename(path.dirname(file)), path.basename(file));
+  // No .git here or above: plainly no repository. Anything less plain counts as shared.
+  let at = root, repo = false;
+  for (let i = 0; i < 64 && !repo; i++) { repo = fs.existsSync(path.join(at, '.git')); if (path.dirname(at) === at) break; at = path.dirname(at); }
+  if (!repo) return false;
+  try { if (git(root, 'rev-parse', '--is-inside-work-tree').stdout.trim() !== 'true') return true; } catch { return true; }
+  // Only a clean "not in git" counts as personal. A .claude that is a link or a submodule in git, or any answer
+  // git could not give, counts as shared.
+  try { return git(root, 'ls-files', '--error-unmatch', '--', ':(icase,literal)' + name.split(path.sep).join('/')).status !== 1 || /^1[26]0000 /m.test(git(root, 'ls-files', '-s', '--', ':(icase,literal)' + path.dirname(name)).stdout); } catch { return true; }
+}

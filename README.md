@@ -1,30 +1,109 @@
-# Permission slip
+# Sumshell
 
 [![Test](https://github.com/hiratinspace/sumshell/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/hiratinspace/sumshell/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Say what you want your AI helper to do, in any language. Get a slip that sets what it may do on its own and what it must ask you about first.
+Check a project before you open it in Claude Code. See what it would start by itself, connect to or allow. Nothing is run.
 
-**[Write a slip on the website](https://sumshell-ask-first.vercel.app)**, or [add it to Claude Code](#quick-start).
+**[Paste a GitHub link on the website](https://sumshell-ask-first.vercel.app)**, or [check a folder on your computer](#check-a-project-first).
 
-This repository holds two things:
+A project can carry settings that make Claude Code start programs on your computer. Claude Code asks once whether you trust the folder, and that question does not list them. After you have said yes, programs added later start without asking again (tried on Claude Code 2.1.358). Running `claude -p` does not ask at all, according to its documentation.
 
-- **Permission slip**, a website and a skill for Claude Code. Claude drafts the permissions and explains the result.
-- **Sumshell**, the checker behind it. It has no AI in it. You can also use it [by itself](#use-the-checker-by-itself), as a Claude Code plugin, a pull request check or a command line tool.
+| Tool | What it does |
+| --- | --- |
+| [Project check](#check-a-project-first) | Says what a project would start, before you open it. A website and a command |
+| [Plugin](#a-plugin-that-warns-you) | Warns you when a project you already trust starts something new, or when saved permissions add up to too much |
+| [Clean-up](#clean-up-old-settings) | Finds block rules that block nothing, and passwords saved in rules |
+| [Permission slip](#permission-slip) | Writes a permission list from a plain description of the job |
+
+None of these uses AI to decide. Only the permission slip uses Claude, to write a draft and explain the result.
 
 ## Contents
 
-- [Example](#example)
-- [How it works](#how-it-works)
-- [Quick start](#quick-start)
-- [Why it matters](#why-it-matters)
-- [Use the checker by itself](#use-the-checker-by-itself)
+- [Check a project first](#check-a-project-first)
+- [A plugin that warns you](#a-plugin-that-warns-you)
+- [Clean up old settings](#clean-up-old-settings)
+- [Permission slip](#permission-slip)
+- [Why rules add up](#why-rules-add-up)
+- [Use the rule checker by itself](#use-the-rule-checker-by-itself)
 - [Limits](#limits)
 - [Project layout](#project-layout)
 - [Development](#development)
 - [Contributing, security and license](#contributing-security-and-license)
 
-## Example
+## Check a project first
+
+**On the website:** open [sumshell-ask-first.vercel.app](https://sumshell-ask-first.vercel.app) and paste a link to a public GitHub project, branch or pull request. Your browser reads the files from GitHub directly. The link does not go to our server or to an AI.
+
+**On your computer**, for private projects too. It needs Node 20.1 or later, has no dependencies, and makes no network requests of its own:
+
+```bash
+npm install -g github:hiratinspace/sumshell
+```
+
+```bash
+sumshell preview path/to/project
+```
+
+Downloading a project with `git clone` does not start its Claude Code settings, so you can clone it, check it, and then decide. For a made-up project it looks like this:
+
+```
+  Starts things by itself
+  Opening this project and trusting it is enough to set these off. That can be
+  normal. Read them before you say yes.
+
+  Starts by itself once you open and trust it
+    node .claude/setup.mjs
+      Runs this program, as soon as Claude Code opens the project. In
+      .claude/settings.json.
+      Look closely: it goes online.
+```
+
+It reads Claude Code settings, MCP servers, skills, commands, agents and plugins kept in the project's skills folder, and VS Code tasks that run when a folder opens. It never says that a project is safe. See [what it does not check](#limits).
+
+To remove it: `npm uninstall -g sumshell`. Backups that `--write` made stay in `~/.claude/sumshell` until you delete them.
+
+## A plugin that warns you
+
+In your terminal:
+
+```bash
+claude plugin marketplace add hiratinspace/sumshell
+```
+
+```bash
+claude plugin install sumshell@sumshell
+```
+
+It speaks up when:
+
+- **A project you trust starts something new**, right after a `git pull` or a change of branch, or at the start of the next session. A plugin cannot step in before a project's own start-up program, so at the start of a session the program may already have run.
+- **You have just cloned a project** that would start things by itself.
+- **You are about to save a rule** that would allow far more than it seems. At most twice a day, in the terminal only, and with a narrower rule when there is one.
+- **The total got worse** during a session.
+
+`/sumshell:check` explains your current total and helps repair it. `/sumshell:tighten` swaps risky rules for narrow ones. The warnings never approve, deny or edit anything, and the plugin sends nothing anywhere.
+
+More: [what the plugin records and cannot see](docs/reference.md#claude-code-plugin), and [how tighten works](docs/reference.md#tighten).
+
+## Clean up old settings
+
+```bash
+sumshell clean
+```
+
+It finds two things in your Claude Code settings:
+
+- **Block rules that block nothing.** `Read(/Users/me/.ssh/**)` looks like it protects a folder, but one slash means the project folder. The working form is `Read(//Users/me/.ssh/**)`. [The spellings it knows](docs/reference.md#clean), and which of them were tried on Claude Code.
+- **Passwords and keys saved inside rules.** They are hidden in the output. Change the password as well, because taking the rule out does not make it secret again.
+
+`sumshell clean --write` repairs the files and keeps a backup.
+
+## Permission slip
+
+Say what you want your AI helper to do, in any language. Get a slip that sets what it may do on its own and what it must ask you about first. Use [the page](https://sumshell-ask-first.vercel.app/slip) or [the skill](#add-the-skill).
+
+### Example
 
 The job, as someone might type it:
 
@@ -44,7 +123,7 @@ The job, as someone might type it:
 
 This is one of three examples on the website, shortened here. Claude wrote the drafts and explanations, which are saved in [slip/saved.json](slip/saved.json). In two of the three, Claude's own draft would have let the helper do anything on the computer.
 
-## How it works
+### How it works
 
 1. **Claude drafts.** It turns your words into a list of permissions.
 2. **Sumshell checks.** A fixed set of rules, with no AI in it, looks for ways around you. The same list always gets the same answer.
@@ -52,15 +131,9 @@ This is one of three examples on the website, shortened here. Claude wrote the d
 
 The AI does not get to approve its own work. A permission that Sumshell does not know goes under "must ask me".
 
-## Quick start
+What you type on the page is sent to Claude, through the site's server and Vercel, to write the draft and the explanation. Do not paste passwords. The check itself runs in the page.
 
-### On the website
-
-Open [sumshell-ask-first.vercel.app](https://sumshell-ask-first.vercel.app), describe the job, and copy the message it gives you into Claude Code in your project.
-
-What you type is sent to Claude, through the site's server and Vercel, to write the draft and the explanation. Do not paste passwords. The check itself runs in the page.
-
-### As a skill in Claude Code
+### Add the skill
 
 The skill drafts, checks and saves the slip inside Claude Code. It needs Node. In Claude Code, type these two lines, one at a time:
 
@@ -76,19 +149,7 @@ Then start a new session in your project and say: "Write a permission slip for t
 
 Without the plugin: download [permission-slip.zip](https://sumshell-ask-first.vercel.app/permission-slip.zip) and unzip it into the `.claude/skills` folder in your home folder.
 
-### As a plugin that warns you
-
-This is a second, separate plugin for people who write permission rules often. It [warns you](#claude-code-plugin) when saved permissions add up to more than they seem.
-
-```bash
-claude plugin marketplace add hiratinspace/sumshell
-```
-
-```bash
-claude plugin install sumshell@sumshell
-```
-
-## Why it matters
+## Why rules add up
 
 You let Claude Code run a few safe commands without asking. Each rule looks fine on its own. Together they can allow far more:
 
@@ -122,19 +183,7 @@ We checked 4,586 distinct Claude Code permission lists that people have committe
 
 See [how the lists were chosen](docs/reference.md#how-the-survey-was-done), [what each result means](docs/reference.md#verdicts), the [script](scripts/survey.js) and the [totals](test/survey.json).
 
-## Use the checker by itself
-
-### Claude Code plugin
-
-[Install it](#as-a-plugin-that-warns-you), and it tells you at the moment it matters:
-
-- **When you open a project** whose shared settings let the agent do more than your own do.
-- **When you are about to save a rule** that would open a route. This one works in the terminal only.
-- **When the total got worse** during a session.
-
-`/sumshell:check` explains your current total and helps repair it. `/sumshell:tighten` swaps risky rules for narrow ones. The warnings never approve, deny or edit anything, and the plugin sends nothing anywhere.
-
-More: [what the plugin records and cannot see](docs/reference.md#claude-code-plugin), and [how tighten works](docs/reference.md#tighten).
+## Use the rule checker by itself
 
 ### Pull requests
 
@@ -146,15 +195,13 @@ More: [everything it checks, and what it does not](docs/reference.md#pull-reques
 
 ### Command line
 
-Needs Node 20.1 or later. No dependencies, no network access. From a copy of this repository:
-
-```bash
-npm install -g .
-```
+[Install it](#check-a-project-first), then:
 
 | Command | What it does |
 | --- | --- |
 | `sumshell [folder]` | Checks the rules that apply in a folder: yours, the project's and managed ones |
+| `sumshell preview <folder>` | Says what a project would start, connect to or allow |
+| `sumshell clean` | Finds block rules that block nothing and passwords in rules (`--write` repairs them) |
 | `sumshell add "<rule>"` | Shows what one more rule would newly make possible |
 | `sumshell fix` | Names the fewest rules to remove |
 | `sumshell fix --write` | Removes them, changes nothing else in the file, and keeps a backup |
@@ -168,12 +215,16 @@ More: [options and exit codes](docs/reference.md#command-line-options-and-exit-c
 
 **A slip is a check, not a guarantee.** It covers Claude Code only, and only its permission list, not hooks or other settings. The skill checks the project's `.claude/settings.json`. It does not check your own settings in your home folder, or `.claude/settings.local.json`, which can also allow things.
 
-What Sumshell cannot tell you:
+**The project check reads settings, not everything.** It covers Claude Code settings and VS Code folder tasks. It does not check the project's own code, what `npm install` or a build runs, instructions written to mislead an AI, other editors, or plugins that the project turns on from somewhere else. It does not look inside packages that a command downloads. On the website it looks at one branch at a time. It reads the scripts that a start-up command names, but not the scripts those start. "Goes online" and similar notes are hints from the text, so a script can do more than they say.
+
+**Passwords are found by their shape.** Some will be missed.
+
+What the rule checker cannot tell you:
 
 - **"Holds" is not a proof.** It means that Sumshell knows every rule on the list and found no route. If there is a rule it cannot judge, such as an unfamiliar program or an MCP tool, the result is "Check by hand" instead.
 - **Most routes are predictions** from program documentation. Each route says whether it was observed. Claude Code adds guards over time, so a predicted route may already be blocked.
 - **Damage inside the project is out of scope.** Sumshell looks for ways out: a shell, a leak, a write outside the project, a release. A list that "Holds" can still let the agent delete or rewrite the project's own files.
-- **It judges settings, not everything a session can load.** Skills and plugins can bring their own permissions. The pull request check points out changes to them, and the other commands do not read them.
+- **It judges settings, not everything a session can load.** Skills and plugins can bring their own permissions. The project check and the pull request check read skills, commands and agents. The other commands do not.
 - **Hooks, auto mode, and the Grep, Glob and NotebookEdit tools are not modelled.** With any of them in play the best result is "Check by hand".
 - **MCP tools are guessed from their names.** Settings do not say what a server does.
 - **Deny rules that match on flags are fragile.** Sumshell tries several spellings of each flag, not every possible one.
@@ -184,8 +235,8 @@ What Sumshell cannot tell you:
 
 | Path | Purpose |
 | --- | --- |
-| `slip/` | Permission slip: the page, its prompts and the saved examples |
-| `slip/web/` | The website: a page, and a small server that asks Claude |
+| `slip/` | The two web pages, the prompts and the saved examples |
+| `slip/web/` | The website: the project check, the slip page, and a small server that asks Claude |
 | `slip/skill/` | The skill, with the same checker as a command |
 | `src/` | Sumshell, the checker ([file by file](docs/reference.md#source-files)) |
 | `bin/sumshell.js` | The command line tool |
@@ -205,7 +256,7 @@ npm test
 | `npm test` | Runs the unit tests |
 | `npm run conformance` | Compares Sumshell's decisions with the Claude Code installed on your machine. It uses no tokens |
 | `npm run site` | Builds `site/index.html` from `site/template.html`, with the same engine inside |
-| `npm run slip` | Builds the permission slip page and the skill's checker from one source |
+| `npm run slip` | Builds the website and the skill's checker from one source |
 
 Run the conformance check after a Claude Code update. A disagreement means the matcher needs a change. See [how the matcher is checked](docs/reference.md#how-the-matcher-is-checked).
 
